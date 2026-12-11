@@ -58,7 +58,7 @@ document.addEventListener('submit',async event=>{
    if(origin.csrf!==state.csrf)return;
    origin.drawer.record=saved;unusedRecords=[saved,...unusedRecords.filter(x=>x.id!==saved.id)];
   }
-  if(origin.current())closeOverlay();if(state.view==='unused')renderUnusedManuscripts(false);toast(file?'黄稿与稿件保存成功':'保存成功');
+  if(origin.current())closeOverlay();if(state.view==='unused')renderUnusedManuscripts(false);toast('保存成功');
  }catch(error){showFormError(form,error.message);}finally{fileTransferBusy=false;if(button.isConnected)button.disabled=false;}
 });
 const customerTypeLabel = c => c.customerType==='他人介绍'?'他人推荐':c.customerType||'未分类';
