@@ -22,4 +22,4 @@ fi
 mkdir -p -- "$APP_DATA"
 exec "$JAVA_BIN" -Xms64m -Xmx512m -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai \
   "-Dapp.root=$APP_DIR" "-Dapp.data=$APP_DATA" "-Dapp.config=$APP_CONFIG" "-Dapp.port=$APP_PORT" \
-  -cp "$APP_DIR/paper-desk.jar:$APP_DIR/lib/*" Main
+  -jar "$APP_DIR/paper-desk.jar"

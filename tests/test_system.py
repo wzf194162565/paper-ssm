@@ -1,4 +1,5 @@
 """End-to-end tests against a real Java process and an isolated encrypted store."""
+from java_runtime import classpath, ensure_build, compile_fixture
 import base64
 import concurrent.futures
 import http.cookiejar
@@ -23,9 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class ApiTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run(['javac', '-encoding', 'UTF-8', '--release', '17', '-d', 'out',
-                        *[str(p) for p in (ROOT / 'src').glob('*.java')]], cwd=ROOT, check=True,
-                       capture_output=True)
+        ensure_build()
 
     def setUp(self):
         self.inbox = Inbox()
@@ -52,9 +51,9 @@ class ApiTestCase(unittest.TestCase):
 
     def start_server(self):
         self.process = subprocess.Popen(['java', *getattr(self, 'JAVA_OPTIONS', []), '-Dapp.storage=file', f'-Dapp.port={self.port}', f'-Dapp.data={self.data}',
-                                         '-cp', 'out', 'Main'], cwd=ROOT, stdout=subprocess.DEVNULL,
+                                         '-cp', classpath('out'), 'com.zhixu.Main'], cwd=ROOT, stdout=subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL)
-        for _ in range(100):
+        for _ in range(400):
             try:
                 self.call('GET', '/api/session')
                 return
@@ -64,7 +63,7 @@ class ApiTestCase(unittest.TestCase):
 
     def tearDown(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.temp.cleanup()
 
     def call(self, method, path, data=None, expected=200, headers=None, raw=False):
@@ -73,7 +72,7 @@ class ApiTestCase(unittest.TestCase):
                                          headers={'Content-Type': 'application/json', 'X-CSRF-Token': self.csrf,
                                                   **(headers or {})})
         try:
-            response = self.client.open(request, timeout=10)
+            response = self.client.open(request, timeout=30)
         except urllib.error.HTTPError as error:
             response = error
         try:
@@ -195,7 +194,7 @@ class SystemTest(ApiTestCase):
         second = self.create(title='账号乙的论文', submissionPassword='Second-private-secret')
 
         def read_for(client):
-            with client.open(self.base + '/api/papers', timeout=10) as response:
+            with client.open(self.base + '/api/papers', timeout=30) as response:
                 return json.loads(response.read())
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
@@ -207,7 +206,7 @@ class SystemTest(ApiTestCase):
         self.assertEqual('test-user', self.call('GET', '/api/session')['username'])
         self.assertEqual(first['id'], self.call('GET', '/api/papers')[0]['id'])
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()
@@ -293,7 +292,7 @@ class SystemTest(ApiTestCase):
         backup = self.call('GET', '/api/backup', raw=True)
         self.assertNotIn(b'test-user', backup)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.data = self.data / 'new-installation'
         self.data.mkdir()
         self.csrf = ''
@@ -313,8 +312,8 @@ class SystemTest(ApiTestCase):
         before = (self.data / 'papers.vault').read_bytes()
         duplicate = subprocess.run(['java', '-Dapp.storage=file', '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8',
                                     f'-Dapp.port={self.port}', f'-Dapp.data={self.data}',
-                                    '-cp', 'out', 'Main'], cwd=ROOT, capture_output=True,
-                                   encoding='utf-8', timeout=10)
+                                    '-cp', classpath('out'), 'com.zhixu.Main'], cwd=ROOT, capture_output=True,
+                                   encoding='utf-8', timeout=30)
         self.assertEqual(0, duplicate.returncode)
         self.assertIn('已经在运行', duplicate.stdout)
         self.assertIn(str(self.data), duplicate.stdout)
@@ -326,8 +325,8 @@ class SystemTest(ApiTestCase):
         other_data = self.data / 'other-instance'
         result = subprocess.run(['java', '-Dapp.storage=file', '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8',
                                  f'-Dapp.port={self.port}', f'-Dapp.data={other_data}',
-                                 '-cp', 'out', 'Main'], cwd=ROOT, capture_output=True,
-                                encoding='utf-8', timeout=10)
+                                 '-cp', classpath('out'), 'com.zhixu.Main'], cwd=ROOT, capture_output=True,
+                                encoding='utf-8', timeout=30)
         self.assertEqual(0, result.returncode)
         self.assertIn('已被其他程序占用', result.stdout)
         self.assertIn('-Dapp.port=8088', result.stdout)
@@ -335,8 +334,8 @@ class SystemTest(ApiTestCase):
         # Bind failure must release the store lock so it can be used immediately.
         probe = subprocess.run(['java', '-Dapp.storage=file', '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8',
                                 f'-Dapp.port={self.port}', f'-Dapp.data={other_data}',
-                                '-cp', 'out', 'Main'], cwd=ROOT, capture_output=True,
-                               encoding='utf-8', timeout=10)
+                                '-cp', classpath('out'), 'com.zhixu.Main'], cwd=ROOT, capture_output=True,
+                               encoding='utf-8', timeout=30)
         self.assertIn('已被其他程序占用', probe.stdout)
         self.assertNotIn('已经在运行', probe.stdout)
 
@@ -436,7 +435,7 @@ class SystemTest(ApiTestCase):
         self.call('POST', '/api/restore', {'backup': base64.b64encode(backup).decode(), 'password': 'Test-password-2026'})
         self.assertEqual(1, len(self.call('GET', '/api/papers')))
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()

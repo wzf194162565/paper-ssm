@@ -1,4 +1,5 @@
 """Follow-up context persists with the plan, including old backup compatibility."""
+from java_runtime import classpath, ensure_build, compile_fixture
 import base64
 import subprocess
 from test_system import ApiTestCase, ROOT
@@ -28,7 +29,7 @@ class FollowUpTest(ApiTestCase):
                 'version': paper['version'], 'followUpAt': '', 'followUpReason': ''})
         self.call('POST', '/api/restore', {'backup': base64.b64encode(backup).decode(), 'password': 'Test-password-2026'})
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.start_server()
         self.csrf = self.call('POST', '/api/login', {'username': 'test-user', 'password': 'Test-password-2026'})['csrf']
@@ -67,10 +68,10 @@ class FollowUpTest(ApiTestCase):
         archive.write_bytes(self.call('GET', '/api/backup', raw=True))
         helper = self.data / 'follow-up-fixture'
         helper.mkdir(parents=True, exist_ok=True)
-        subprocess.run(['javac', '-encoding', 'UTF-8', '--release', '17', '-d', str(helper),
-                        *[str(p) for p in (ROOT / 'src').glob('*.java')],
+        subprocess.run(['javac', '-cp', classpath(), '-encoding', 'UTF-8', '--release', '17', '-d', str(helper),
+                        
                         str(ROOT / 'tests/FollowUpFixture.java')], cwd=ROOT, check=True, capture_output=True)
-        subprocess.run(['java', '-cp', str(helper), 'FollowUpFixture',
+        subprocess.run(['java', '-cp', classpath(helper), 'com.zhixu.FollowUpFixture',
                         str(archive), 'Test-password-2026'], cwd=ROOT, check=True, capture_output=True)
         self.call('POST', '/api/restore', {'backup': base64.b64encode(archive.read_bytes()).decode(), 'password': 'Test-password-2026'})
         path = '/api/papers/' + paper['id']

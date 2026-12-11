@@ -23,6 +23,33 @@ function app(browserCrypto=require('node:crypto').webcrypto) {
  return {context,nodes,handlers,run:code=>vm.runInContext(code,context)};
 }
 
+test('unused manuscripts filter, escape, export and keep inventory separate from paper finances',async()=>{
+ const {run,nodes,handlers}=app();await new Promise(resolve=>setImmediate(resolve));seedBusiness(run);
+ run(`state.authenticated=true;state.csrf='inventory-session';state.view='unused';state.tab='all';
+ unusedSession=state.csrf;unusedRecords=[{id:'unused-1',title:'待售文章 <script>bad</script>',writer:'老师甲',writtenAt:'2026-01-01',costCents:150050,journals:'期刊甲：拒稿',reason:'客户取消',notes:'研究方向',status:'待售',createdAt:'2026-01-01',version:1},{id:'unused-2',title:'已卖出的文章',writer:'老师乙',writtenAt:'2026-01-02',costCents:200000,journals:'',status:'已售出',createdAt:'2026-01-02',version:2}];renderShell();`);
+ assert.match(nodes.get('#root').innerHTML,/废稿管理/);
+ assert.match(nodes.get('#results').innerHTML,/待售文章 &lt;script&gt;bad&lt;\/script&gt;/);
+ assert.match(nodes.get('#results').innerHTML,/期刊甲：拒稿/);
+ await clickAction(handlers,{action:'tab',tab:'待售'});
+ assert.equal(run('filteredUnusedManuscripts().length'),1);
+ assert.doesNotMatch(nodes.get('#results').innerHTML,/已卖出的文章/);
+ run("state.search='老师乙';renderResults()");assert.equal(run('filteredUnusedManuscripts().length'),0);
+ run("state.tab='all';renderResults()");assert.equal(run('filteredUnusedManuscripts().length'),1);
+ run("download=(name,blob)=>globalThis.inventoryExport={name,blob}");
+ await clickAction(handlers,{action:'unused-export'});
+ const csv=await run('inventoryExport.blob').text();assert.match(csv,/已卖出的文章/);assert.doesNotMatch(csv,/客户取消/);
+ await clickAction(handlers,{action:'unused-new'});
+ assert.equal(run('isEditingDrawer()'),true);
+ for(const name of ['title','writer','writtenAt','journals','costAmount','status','reason','notes'])assert.ok(nodes.get('#overlay-root').innerHTML.includes(`name="${name}"`));
+ run(`globalThis.inventoryDeletes=[];api=async(url,options)=>{inventoryDeletes.push({url,options});return {ok:true}};state.drawer=null;closeOverlay();`);
+ await clickAction(handlers,{action:'unused-delete',id:'unused-1'});
+ assert.equal(run('inventoryDeletes.length'),0);
+ await clickAction(handlers,{action:'cancel-modal'});assert.equal(run('unusedRecords.length'),2);
+ await clickAction(handlers,{action:'unused-delete',id:'unused-1'});await clickAction(handlers,{action:'confirm-modal'});
+ assert.equal(run('unusedRecords.length'),1);assert.equal(run('inventoryDeletes.length'),1);
+ run("state.csrf='different-session';renderUnusedManuscripts(false)");assert.doesNotMatch(nodes.get('#results').innerHTML,/已卖出的文章/);
+});
+
 test('writer assignment history keeps payment owners and selects the correct settlement limit',async()=>{
  const {run,nodes}=app();await new Promise(resolve=>setImmediate(resolve));seedBusiness(run);
  run(`globalThis.assignmentPaper={...state.papers[0],writerId:'new',writerAssignmentId:'new-task',writerFeeCents:50000,writerDepositCents:10000,writerAssignments:[{id:'old-task',writerId:'old',writer:'Old <writer>',current:false,writerFeeCents:30000,targetCents:20000,paidCents:10000,payableCents:10000,recoverableCents:0,reason:'Replaced'},{id:'new-task',writerId:'new',writer:'New',current:true,writerFeeCents:50000,targetCents:50000,paidCents:0,payableCents:50000,recoverableCents:0}],transactions:[{id:'tx1',type:'outgoing_deposit',amountCents:10000,writerAssignmentId:'old-task',writerName:'Old <writer>'}]};state.drawer={kind:'detail',paper:assignmentPaper,writerAssignmentId:'old-task'};`);
@@ -661,18 +688,21 @@ test('business filters keep writing tasks and multiple submissions linked by ide
 test('customer types have visible counts and combine category, status and referrer searches',async()=>{
  const {run,nodes,handlers}=app();await new Promise(resolve=>setImmediate(resolve));seedBusiness(run);
  run(`state.customers=['同行','终端客户（自主开发）','他人介绍',''].map((customerType,i)=>({...state.customers[0],
-  id:'type-'+i,name:'分类客户'+i,customerType,referrer:i===2?'介绍人甲':'',status:i===2?'已归档':'合作中'}));
+  id:'type-'+i,name:'分类客户'+i,customerType,referrer:i===2?'介绍人甲':'',status:i===2?'已归档':'合作中',receivableCents:i===1?50000:0}));
   state.view='customers';state.tab='all';renderShell();`);
  const content=nodes.get('#content').innerHTML,rows=nodes.get('#results').innerHTML;
  for(const label of ['同行','终端客户（自主开发）','他人推荐','未分类']){
   assert.ok(content.includes(label));assert.ok(rows.includes(label));
  }
+ assert.ok(content.includes('待付尾款'));
  for(const [tab,index] of [['同行',0],['终端客户（自主开发）',1],['他人介绍',2],['unclassified',3]]){
   run('state.page=9');await clickAction(handlers,{action:'tab',tab});
   assert.equal(run('state.page'),1);assert.equal(run('filteredCustomers().length'),1);
   assert.equal(run('filteredCustomers()[0].id'),'type-'+index);
   assert.match(nodes.get('#results').innerHTML,new RegExp('分类客户'+index));
  }
+ await clickAction(handlers,{action:'tab',tab:'pending-balance'});
+ assert.equal(run('filteredCustomers().length'),1);assert.equal(run('filteredCustomers()[0].id'),'type-1');
  run("state.tab='他人介绍';state.status='已归档';state.search='介绍人甲';renderContent()");
  assert.equal(run('filteredCustomers().length'),1);
  run("state.status='合作中'");assert.equal(run('filteredCustomers().length'),0);
@@ -892,7 +922,10 @@ test('late deletion responses preserve a newer editor after confirmation',async(
    state.drawer=${action==='delete-customer'?"{kind:'customer-detail',customer:state.customers[0]}":"{kind:'detail',paper:state.papers[0],tab:'finance'}"};
    api=async(url,options={})=>options.method?new Promise(resolve=>resolveDelete=resolve):url==='/api/papers'?state.papers:url==='/api/customers'?state.customers:state.papers[0];`);
   await clickAction(handlers,{action,id:action==='delete-customer'?'customer-1':action==='delete-transaction'?'tx-0':action==='delete-submission'?'submission-paper-0':'paper-0',paperId:'paper-0'});
-  const deleting=clickAction(handlers,{action:'confirm-modal'});assert.equal(run('typeof resolveDelete'),'function',action);
+  let deleting;
+  if(action==='delete-paper'){await clickAction(handlers,{action:'confirm-modal'});deleting=clickAction(handlers,{action:'confirm-modal'});}
+  else deleting=clickAction(handlers,{action:'confirm-modal'});
+  assert.equal(run('typeof resolveDelete'),'function',action);
   run('closeOverlay();openEditor(state.papers[1]);');const drawer=run('state.drawer'),overlay=nodes.get('#overlay-root').innerHTML;
   run('resolveDelete({...state.papers[0],transactions:[],submissions:[],activeSubmissionId:"",version:2})');await deleting;
   assert.equal(run('state.drawer'),drawer,action);assert.equal(nodes.get('#overlay-root').innerHTML,overlay,action);
@@ -1156,6 +1189,8 @@ test('full and half paper rows delete only the confirmed paper using its latest 
   assert.equal(run('deletions.length'),0);assert.equal(run('state.papers.length'),2);
   assert.equal(nodes.get('#overlay-root').innerHTML,'');
   await clickAction(handlers,selected);await clickAction(handlers,{action:'confirm-modal'});
+  assert.equal(run('deletions.length'),0);assert.match(nodes.get('#overlay-root').innerHTML,/再次确认删除论文/);
+  await clickAction(handlers,{action:'confirm-modal'});
   assert.equal(run('deletions.length'),1);assert.equal(run('deletions[0].url'),'/api/papers/paper-0');
   assert.equal(run('deletions[0].data.version'),9);
   assert.equal(run('state.papers.length'),1);assert.equal(run('JSON.stringify(state.papers[0])'),run('originalOther'));
@@ -1183,6 +1218,8 @@ test('paper deletion retains records on failure and updates summaries before a f
   assert.equal(run('state.papers.length'),2);
   if(inDetail)assert.equal(run('state.drawer.paper.id'),'paper-0');
   await clickAction(handlers,selected);await clickAction(handlers,{action:'confirm-modal'});
+  assert.equal(run('state.papers.length'),2);assert.match(nodes.get('#overlay-root').innerHTML,/再次确认删除论文/);
+  await clickAction(handlers,{action:'confirm-modal'});
   assert.equal(run('state.modal.kind'),'confirm');assert.equal(run('state.papers.length'),2);
   assert.equal(run("state.customers.find(c=>c.id==='customer-1').paperCount"),2);
   run('allowDelete=true');await clickAction(handlers,{action:'confirm-modal'});
@@ -1572,6 +1609,9 @@ test('termination form explicitly confirms independent settlement and failed req
  let html=nodes.get('#overlay-root').innerHTML;
  assert.match(html,/id="termination-form"/);for(const name of ['terminatedAt','terminationReason','customerSettlement','writerSettlement','confirmTermination'])assert.ok(html.includes(`name="${name}"`));
  assert.match(html,/原费用约定及实际流水保留/);assert.equal(run('isEditingDrawer()'),true);
+ assert.match(html,/name="customerSettlement" type="number" value="0\.00"/);
+ assert.match(html,/name="writerSettlement" type="number" value="0\.00"/);
+ assert.match(html,/已收客户款全部退回/);assert.match(html,/当前安排按 0 元结算/);
  const fixture=validationForm(run,'termination-form',[
   {name:'terminatedAt',label:'终止日期',required:true,type:'date',value:run('today()')},
   {name:'terminationReason',label:'终止原因',required:true,value:'客户爽约'},
@@ -3344,6 +3384,11 @@ test('author biography is editable in full and half paper forms and safely shown
   assert.ok(html.indexOf('name="authorBio"')<html.indexOf('name="followUpAt"'));
   assert.match(html,/研究方向：建筑施工 &lt;script&gt;bad&lt;\/script&gt;/);
   assert.match(run('basicDetail(state.papers[0])'),/作者简介/);
+  const detail=run('basicDetail(state.papers[0])');
+  assert.ok(detail.indexOf('文章与客户')<detail.indexOf('服务费用'));
+  assert.ok(detail.indexOf('服务费用')<detail.indexOf('关联期刊'));
+  if(type==='full')assert.ok(detail.indexOf('关联期刊')<detail.indexOf('写作安排</h3>'));
+  assert.match(detail,/实际已收定金/);assert.match(detail,/待收尾款/);
  }
 });
 

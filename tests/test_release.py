@@ -67,15 +67,16 @@ class ReleaseTest(unittest.TestCase):
                 self.assertTrue(content.startswith(b'#!/usr/bin/env bash\n'))
                 self.assertNotIn(b'\r', content)
         with zipfile.ZipFile(io.BytesIO(self.files['paper-desk.jar'])) as jar:
-            self.assertEqual(61, struct.unpack('>H', jar.read('Main.class')[6:8])[0])
+            self.assertEqual(61, struct.unpack('>H', jar.read('BOOT-INF/classes/com/zhixu/Main.class')[6:8])[0])
             manifest = jar.read('META-INF/MANIFEST.MF').decode()
-            self.assertIn('Main-Class: Main', manifest)
-            self.assertIn('Class-Path: lib/mysql-connector-j-', manifest)
-            self.assertFalse(any('Fixture' in name or 'Test' in name for name in jar.namelist()))
-            self.assertIn('AccountRegistry.class', jar.namelist())
-            self.assertIn('ServiceTermination.class', jar.namelist())
-            self.assertIn('SmtpMailer.class', jar.namelist())
-            self.assertIn('RecoveryCodes.class', jar.namelist())
+            self.assertIn('Main-Class: org.springframework.boot.loader.launch.JarLauncher', manifest)
+            self.assertIn('Start-Class: com.zhixu.Main', manifest)
+            self.assertTrue(any(name.startswith('BOOT-INF/lib/mysql-connector-j-') for name in jar.namelist()))
+            self.assertFalse(any(('Fixture' in name or 'Test' in name) for name in jar.namelist() if name.startswith('BOOT-INF/classes/')))
+            self.assertIn('BOOT-INF/classes/com/zhixu/AccountRegistry.class', jar.namelist())
+            self.assertIn('BOOT-INF/classes/com/zhixu/ServiceTermination.class', jar.namelist())
+            self.assertIn('BOOT-INF/classes/com/zhixu/SmtpMailer.class', jar.namelist())
+            self.assertIn('BOOT-INF/classes/com/zhixu/RecoveryCodes.class', jar.namelist())
         for name in ('db/mysql/V001__initial_schema.sql', 'db/mysql/V002__customer_cooperation_date.sql',
                      'web/files.js', 'web/ledger.js', 'web/followups.js', 'db/mysql/V013__follow_up_tasks.sql', 'db/mysql/V014__account_recovery_email.sql', 'db/mysql/V015__login_password_copy.sql', 'db/mysql/V005__paper_files.sql', 'db/mysql/V006__follow_up_reason.sql', 'db/mysql/V007__customer_classification.sql', 'db/mysql/V008__service_termination.sql', 'db/mysql/V009__publication_fees.sql','db/mysql/V010__submission_costs_and_financial_audit.sql','deploy/backup.sh',
                      'db/mysql/V003__paper_service_type.sql', 'db/mysql/V004__customer_payment_deposit.sql', 'deploy/nginx.conf.example', 'deploy/paper-desk.service',
@@ -125,7 +126,7 @@ class ReleaseTest(unittest.TestCase):
                     '-Dmail.from=noreply@example.test', '-Dmail.username=', '-Dmail.password=',
                     '-jar', str(folder / 'paper-desk.jar')], cwd=folder, env=environment,
                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-                for _ in range(100):
+                for _ in range(400):
                     if process.poll() is not None:
                         message = process.stderr.read().decode(errors='replace')
                         process.stderr.close()

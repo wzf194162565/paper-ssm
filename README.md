@@ -1,8 +1,16 @@
 # 知序 · 论文投稿管理
 
-可直接运行的中文本机 Web 系统。使用 Java 17+ 和原生 HTML/CSS/JavaScript。默认使用无第三方依赖的加密文件存储，也支持 MySQL 8.0.16+ 的关联表存储（需要 MySQL 服务和 JDBC 驱动）。
+中文本机 Web 系统，使用 Java 17、Spring Boot 3.5.7、Spring MVC 和 MyBatis，前端保留原生 HTML/CSS/JavaScript。Maven 统一管理依赖、编译、测试与可执行 JAR 打包，项目自带 Maven 3.9.11 Wrapper。支持 MySQL 8.0.16+，也保留加密文件存储兼容模式。
+
+框架结构、验证命令及升级说明见 [Spring Boot 迁移说明](docs/SPRING-BOOT.md)。原有 26 张 MySQL 表、V001–V018 迁移、账号哈希与附件加密格式保持兼容。
 
 日常使用请参阅 [操作说明](docs/操作说明.md)（2026-11-27 更新）。历史检查报告记录当时版本，当前流程以操作说明和下文为准。
+
+## 废稿管理
+
+侧栏“废稿管理”记录已经写完、尚未找到客户或被客户取消的文章，保存题目、写作人、写作完成日期、已投期刊、写作成本、入库原因和备注。库存状态支持“待售”“已售出”，可按状态筛选、按关键词搜索并导出当前筛选的 CSV。
+
+废稿是独立库存记录，写作成本不会自动生成收支流水，也不会改变原论文的客户、投稿和结算。记录按账号隔离，并包含在加密备份中；MySQL 启动时通过 V019 迁移新增库存表。
 
 ## 论文文件与版本
 
@@ -50,16 +58,16 @@ mail.from=your-sender@qq.com
 也可以在项目根目录手动执行：
 
 ```powershell
-javac -encoding UTF-8 --release 17 -d out src/*.java
-java -cp "out;lib/*" Main
+.\mvnw.cmd test package
+java -jar target/zhixu.jar
 ```
 
-IntelliJ IDEA：设置项目 JDK 为 17 或以上，运行 `src/Main.java` 中的 `main`。工作目录设为项目根目录。
+IntelliJ IDEA：将 `pom.xml` 导入为 Maven 项目，设置 JDK 17 或以上，运行 `src/main/java/com/zhixu/Main.java`。工作目录设为项目根目录。首次构建需要联网下载 Maven 和依赖，之后可使用 Maven 本地缓存。
 
 端口被占用时可改成 8088：
 
 ```powershell
-java "-Dapp.port=8088" -cp "out;lib/*" Main
+java "-Dapp.port=8088" -jar target/zhixu.jar
 ```
 
 服务只需启动一次。若已通过 `start.cmd` 或命令行启动，可直接在浏览器访问；切换到 IDEA 运行前，先在原启动窗口按 Ctrl+C 关闭旧服务。重复使用同一数据目录时，程序会提示“知序已经在运行”并退出。修改端口不会解除同一数据目录的占用；旧服务停止后即可重新运行，无需删除 `app.lock` 或数据文件。
@@ -184,13 +192,13 @@ data/
 
 MySQL 模式沿用现有的客户、论文、投稿、收支及备份界面，业务数据分别保存在关联表中。每个注册账号拥有独立的工作空间和空间管理员身份，所有业务查询与修改绑定当前会话所属空间。旧账号保留原空间与数据；其他角色和团队共享授权尚未启用。服务仍只监听本机。
 
-1. 准备 MySQL 8.0.16 或以上版本，将官方 MySQL Connector/J 驱动 JAR 放入 `lib/`，下载方式见 [驱动说明](lib/README.md)。第三方 JAR 不提交到仓库，新克隆项目需要自行准备。
+1. 准备 MySQL 8.0.16 或以上版本。MySQL Connector/J 驱动由 Maven 自动下载并打入可执行 JAR，无需手动准备 `lib/`。
 2. 将 `config/application.example.properties` 复制为 `config/application.properties`，填写数据库地址、端口、库名、账号和密码，并设置 `app.storage=mysql`。真实配置已加入忽略列表，不要提交连接密码。
-3. 双击 `start.cmd` 启动。启动器已包含 `lib/*` 的驱动路径；IDEA 项目也已配置 `lib` 目录作为依赖。手动启动时使用以下命令：
+3. 双击 `start.cmd` 启动。启动器使用 Maven 构建并运行可执行 JAR。手动启动时使用以下命令：
 
    ```powershell
-   javac -encoding UTF-8 --release 17 -d out src/*.java
-   java -cp "out;lib/*" Main
+   .\mvnw.cmd test package
+   java -jar target/zhixu.jar
    ```
 
 数据库不存在时，程序会尝试创建指定数据库；也可以由管理员预先创建。首次启动执行 [V001 初始化脚本](db/mysql/V001__initial_schema.sql)，只创建 `lw_` 前缀表，不删除已有表。数据库连接账号需要该库的建表、索引、外键及业务读写权限；自动建库还需要建库权限。脚本记录 SHA-256 校验，执行过的脚本不要直接修改。数据库连接失败时会停止启动，不会自动改写到文件存储。
@@ -222,11 +230,11 @@ MySQL 模式沿用现有的客户、论文、投稿、收支及备份界面，�
 本机数据库管理员在项目根目录使用以下工具查询账号密码。`list` 只显示账号及副本是否可用，`show` 将指定账号的密码显示在当前终端。工具使用当前数据库配置及匹配的密钥，不提供网页查询接口；持有数据库和密钥即可解密副本，应分别限制其访问权限。
 
 ```powershell
-java -cp "out;lib/*" AccountPasswordTool list
-java -cp "out;lib/*" AccountPasswordTool show 你的登录账号
+java -Dloader.main=com.zhixu.AccountPasswordTool -cp target/zhixu.jar org.springframework.boot.loader.launch.PropertiesLauncher list
+java -Dloader.main=com.zhixu.AccountPasswordTool -cp target/zhixu.jar org.springframework.boot.loader.launch.PropertiesLauncher show 你的登录账号
 ```
 
-部署包中将 classpath 改为 `"paper-desk.jar;lib/*"`，Linux 使用 `"paper-desk.jar:lib/*"`。数据库直接查询 `SELECT username, password_ciphertext FROM lw_user;` 得到的是密文。V015 升级保留现有账号和密码哈希；旧哈希无法还原，已有账号需在升级后成功登录一次才会补存副本。注册、修改密码及邮箱重置会同步更新副本。单账号业务备份不包含此副本，整库备份包含。
+部署包中将上述 `target/zhixu.jar` 改为 `paper-desk.jar`；命令在 Windows 和 Linux 上一致。数据库直接查询 `SELECT username, password_ciphertext FROM lw_user;` 得到的是密文。V015 升级保留现有账号和密码哈希；旧哈希无法还原，已有账号需在升级后成功登录一次才会补存副本。注册、修改密码及邮箱重置会同步更新副本。单账号业务备份不包含此副本，整库备份包含。
 
 “下载加密备份”无附件时生成与文件模式兼容的 `.vault`，有附件时生成包含业务数据和加密附件的完整 `.zip`，业务数据和投稿密码整体加密，可通过恢复界面在两种模式之间迁移。恢复只替换业务记录，保留目标安装的登录账号和管理密码。修改管理密码不改变数据库的独立投稿密钥，旧备份仍使用下载备份时的密码。单份备份导入仍限制为 8MB，当前论文与流水数量上限保持不变。
 
@@ -243,7 +251,8 @@ java -cp "out;lib/*" AccountPasswordTool show 你的登录账号
 本轮业务规则、异常处理检查结果及功能优化优先级见 [系统逻辑检查与优化建议](docs/系统逻辑检查与优化建议.md)。
 
 ```powershell
-python -m unittest discover -s tests -v
+.\mvnw.cmd test package dependency:build-classpath -Dmdep.outputFile=target/runtime-classpath.txt
+python scripts/run_regression.py --jobs 2
 node --test tests/frontend.test.cjs
 node --check web/app.js
 node --check web/business.js
@@ -265,22 +274,26 @@ python -m unittest discover -s tests -p test_mysql.py -v
 ## 文件结构
 
 ```text
-src/Main.java          HTTP 服务、会话与请求防护
-src/PaperService.java  论文、投稿历史与收支业务规则
-src/BusinessService.java 客户、写作、多次投稿及旧数据迁移
-src/BusinessStore.java 业务存储事务边界
-src/ApplicationStore.java 身份、业务存储及备份接口
-src/DatabaseConfig.java MySQL 及存储模式配置
-src/MysqlStore.java    MySQL 事务、账号及旧文件导入
-src/MysqlStateMapper.java 关联表映射与增量写入
-src/DatabaseCrypto.java 登录密码哈希与独立凭据加密
-src/Vault.java         加密、持久化、备份与恢复
-src/Json.java          严格 JSON 编解码
-web/                  中文响应式前端
-tests/                独立端到端接口及前端行为测试
-docs/                 多人上线与数据库关系设计
-db/mysql/             带中文表字段说明的数据库迁移脚本
-config/               数据库配置示例
-lib/                  本机 MySQL JDBC 驱动（JAR 不提交）
-start.cmd             Windows 一键编译启动
+pom.xml                      Maven 依赖与构建配置
+mvnw / mvnw.cmd              固定 Maven 3.9.11 的跨平台入口
+src/main/java/com/zhixu/
+  Main.java                  Spring Boot 启动入口
+  AppConfiguration.java      配置、存储与框架组件
+  AuthController.java        登录、注册及密码管理
+  BusinessController.java    客户、论文、投稿、写作者与收支接口
+  FileController.java        附件、加密备份与恢复
+  RequestProtection.java     来源、会话、CSRF 与响应头
+  *Service.java              原有业务规则
+  MysqlStore.java            账号、迁移及 MySQL 存储
+  MysqlStateMapper.java      显式业务对象与数据库列转换
+  BusinessRowMapper.java     按工作空间限定的 MyBatis CRUD
+  StoreTransaction.java      Spring 事务边界
+src/test/java/com/zhixu/      MVC 与 SQL 参数安全测试
+web/                         原有前端（构建时打包为资源）
+db/mysql/                    V001–V018 迁移（构建时打包为资源）
+tests/                       隔离文件/MySQL 的完整回归测试
+scripts/run_regression.py    并行运行已有回归模块
+config/                      本地配置与配置示例
+target/zhixu.jar              可执行 JAR（不提交）
+start.cmd                    Windows Maven 构建并启动
 ```

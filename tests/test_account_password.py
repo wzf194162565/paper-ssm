@@ -1,4 +1,5 @@
 """Encrypted login passwords and the local administrator tool, on disposable MySQL."""
+from java_runtime import classpath, ensure_build, compile_fixture
 import json
 import os
 import re
@@ -16,7 +17,7 @@ class AccountPasswordTest(test_mysql.MysqlTest):
                                '-Ddb.host=127.0.0.1', f'-Ddb.port={self.mysql_port}',
                                '-Ddb.username=root', '-Ddb.password=', '-Ddb.sslMode=DISABLED',
                                '-Ddb.allowPublicKeyRetrieval=true', f'-Ddb.keyFile={self.data / "database.key"}',
-                               '-cp', os.pathsep.join(['out', 'lib/*']), 'AccountPasswordTool', *arguments],
+                               '-cp', classpath('out'), 'com.zhixu.AccountPasswordTool', *arguments],
                               cwd=ROOT, capture_output=True, encoding='utf-8', timeout=15)
 
     def assert_password(self, username, password):
@@ -26,7 +27,7 @@ class AccountPasswordTest(test_mysql.MysqlTest):
 
     def restart(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()
@@ -111,7 +112,7 @@ class AccountPasswordTest(test_mysql.MysqlTest):
         paper = self.create()
         saved_hash = self.sql("SELECT password_hash FROM lw_user WHERE username='test-user'")
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('ALTER TABLE lw_user DROP COLUMN password_ciphertext')
         self.sql('DELETE FROM lw_schema_version WHERE version=15')
         self.start_server()

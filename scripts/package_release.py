@@ -3,6 +3,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import stat
@@ -13,7 +14,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WEB_FILES = ('index.html', 'app.js', 'business.js', 'files.js', 'ledger.js', 'followups.js', 'styles.css', 'favicon.svg')
-SQL_FILES = ('V001__initial_schema.sql', 'V002__customer_cooperation_date.sql', 'V003__paper_service_type.sql', 'V004__customer_payment_deposit.sql', 'V005__paper_files.sql', 'V006__follow_up_reason.sql', 'V007__customer_classification.sql', 'V008__service_termination.sql', 'V009__publication_fees.sql', 'V010__submission_costs_and_financial_audit.sql', 'V011__author_bio.sql', 'V012__expected_publication.sql', 'V013__follow_up_tasks.sql', 'V014__account_recovery_email.sql', 'V015__login_password_copy.sql', 'V016__writer_profiles.sql', 'V017__writer_assignments.sql', 'V018__writer_profile_deletion.sql')
+SQL_FILES = ('V001__initial_schema.sql', 'V002__customer_cooperation_date.sql', 'V003__paper_service_type.sql', 'V004__customer_payment_deposit.sql', 'V005__paper_files.sql', 'V006__follow_up_reason.sql', 'V007__customer_classification.sql', 'V008__service_termination.sql', 'V009__publication_fees.sql', 'V010__submission_costs_and_financial_audit.sql', 'V011__author_bio.sql', 'V012__expected_publication.sql', 'V013__follow_up_tasks.sql', 'V014__account_recovery_email.sql', 'V015__login_password_copy.sql', 'V016__writer_profiles.sql', 'V017__writer_assignments.sql', 'V018__writer_profile_deletion.sql', 'V019__unused_manuscripts.sql')
 
 
 def copy_file(source, target):
@@ -40,32 +41,21 @@ def build():
     output.mkdir(exist_ok=True)
     version = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
     name = f'paper-desk-aliyun-{version}'
-    drivers = sorted((ROOT / 'lib').glob('mysql-connector-j-*.jar'))
-    if len(drivers) != 1:
-        raise SystemExit('Place exactly one MySQL Connector/J JAR in lib/ before packaging.')
+    wrapper = str(ROOT / ('mvnw.cmd' if os.name == 'nt' else 'mvnw'))
+    subprocess.run([wrapper, '-q', '-DskipTests', 'package'], cwd=ROOT, check=True)
     if any((output / (name + suffix)).exists() for suffix in ('.zip', '.tar.gz')):
         raise SystemExit('A release with this timestamp already exists; retry in a second.')
 
     # Everything staged here comes from the explicit allowlist below; never copy data/ or real config.
     with tempfile.TemporaryDirectory(prefix='release-build-', dir=output) as temporary:
         work = pathlib.Path(temporary)
-        classes = work / 'classes'
-        classes.mkdir()
         release = work / name
         release.mkdir()
-        sources = sorted((ROOT / 'src').glob('*.java'))
-        subprocess.run(['javac', '-encoding', 'UTF-8', '--release', '17', '-d', str(classes),
-                        *map(str, sources)], cwd=ROOT, check=True)
-        manifest = work / 'MANIFEST.MF'
-        write_text(manifest, f'Class-Path: lib/{drivers[0].name}\n')
-        subprocess.run(['jar', '--create', '--file', str(release / 'paper-desk.jar'),
-                        '--main-class', 'Main', '--manifest', str(manifest), '-C', str(classes), '.'],
-                       cwd=ROOT, check=True)
+        copy_file(ROOT / 'target/zhixu.jar', release / 'paper-desk.jar')
         for filename in WEB_FILES:
             copy_file(ROOT / 'web' / filename, release / 'web' / filename)
         for filename in SQL_FILES:
             copy_file(ROOT / 'db/mysql' / filename, release / 'db/mysql' / filename)
-        copy_file(drivers[0], release / 'lib' / drivers[0].name)
         for filename in ('start.sh', 'start.cmd', 'install.sh', 'DEPLOY.md'):
             copy_file(ROOT / 'deploy' / filename, release / filename)
         copy_file(ROOT / 'deploy/MYSQL-MIGRATION.md', release / 'MYSQL-MIGRATION.md')
@@ -83,8 +73,8 @@ def build():
             if path.is_file() and path.suffix not in ('.jar',):
                 write_text(path, path.read_text(encoding='utf-8'))
         payload = sorted(path for path in release.rglob('*') if path.is_file())
-        metadata = {'version': version, 'javaRelease': 17, 'mainClass': 'Main',
-                    'defaultStorage': 'file', 'jdbcDriver': drivers[0].name,
+        metadata = {'version': version, 'javaRelease': 17, 'mainClass': 'com.zhixu.Main',
+                    'defaultStorage': 'file', 'jdbcDriver': 'bundled in Spring Boot executable JAR',
                     'files': {path.relative_to(release).as_posix(): digest(path) for path in payload}}
         write_text(release / 'RELEASE.json', json.dumps(metadata, ensure_ascii=False, indent=2) + '\n')
         payload.append(release / 'RELEASE.json')

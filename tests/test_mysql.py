@@ -3,6 +3,7 @@
 PowerShell: $env:RUN_MYSQL_TESTS='1'; python -m unittest discover -s tests -p test_mysql.py -v
 Set MYSQL_TEST_BIN to the directory containing mysqld, mysql and mysqladmin if needed.
 """
+from java_runtime import classpath, ensure_build, compile_fixture
 import base64
 import os
 import pathlib
@@ -31,6 +32,7 @@ import test_financial_rules
 import test_publication_fees
 import test_logic_audit
 import test_cost_ledger
+import test_unused_manuscripts
 
 
 def free_port():
@@ -41,6 +43,7 @@ def free_port():
 
 @unittest.skipUnless(os.environ.get('RUN_MYSQL_TESTS') == '1', 'Set RUN_MYSQL_TESTS=1 for isolated MySQL tests')
 class MysqlTest(ApiTestCase):
+    test_unused_inventory = test_unused_manuscripts.UnusedManuscriptsTest.test_inventory_crud_backup_restart_and_isolation
     test_writer_cascade_deletion = test_writers.WriterTest.test_deletion_clears_current_historical_papers_files_and_survives_restore
     test_writer_deletion_conflicts = test_writers.WriterTest.test_cascade_requires_confirmation_and_version_but_not_archived_status
     test_writer_cascade_isolation = test_writers.WriterTest.test_cascade_deletes_terminated_balances_and_preserves_other_accounts
@@ -51,7 +54,7 @@ class MysqlTest(ApiTestCase):
         paper=self.call('GET','/api/papers/'+paper['id'])
         writer=self.call('GET','/api/writers')[0]
         writer=self.call('GET','/api/writers/'+writer['id'])
-        self.process.terminate();self.process.wait(timeout=10)
+        self.process.terminate();self.process.wait(timeout=30)
         self.sql('ALTER TABLE lw_writer DROP COLUMN deleted_at')
         self.sql('DELETE FROM lw_schema_version WHERE version=18')
         for attempt in range(2):
@@ -61,7 +64,7 @@ class MysqlTest(ApiTestCase):
             self.assertEqual(writer,self.call('GET','/api/writers/'+writer['id']))
             self.assertEqual('1',self.sql('SELECT COUNT(*) FROM lw_schema_version WHERE version=18'))
             if attempt==0:
-                self.process.terminate();self.process.wait(timeout=10)
+                self.process.terminate();self.process.wait(timeout=30)
                 self.sql('DELETE FROM lw_schema_version WHERE version=18')
         writer=self.call('PUT','/api/writers/'+writer['id'],{'version':writer['version'],'status':'archived'})
         self.call('DELETE','/api/writers/'+writer['id'],{'version':writer['version'],'confirmCascadeDelete':True})
@@ -95,7 +98,7 @@ class MysqlTest(ApiTestCase):
 
     def test_publication_upgrade_and_cascade_preserve_existing_records(self):
         self.setup_account();paper=self.create()
-        self.process.terminate();self.process.wait(timeout=10)
+        self.process.terminate();self.process.wait(timeout=30)
         self.sql('DROP TABLE lw_paper_publication_fee')
         self.sql('DELETE FROM lw_schema_version WHERE version=9')
         for attempt in range(2):
@@ -107,7 +110,7 @@ class MysqlTest(ApiTestCase):
             self.assertEqual(restored['contractCents']-restored['writerFeeCents'],restored['estimatedProfitCents'])
             self.assertEqual('1',self.sql('SELECT COUNT(*) FROM lw_schema_version WHERE version=9'))
             if attempt==0:
-                self.process.terminate();self.process.wait(timeout=10)
+                self.process.terminate();self.process.wait(timeout=30)
                 self.sql('DELETE FROM lw_schema_version WHERE version=9')
         restored=self.publication_terms(restored,publicationFeeMode='included',publicationFeeAmount='100')
         self.call('DELETE','/api/papers/'+restored['id'],{'version':restored['version']})
@@ -133,7 +136,7 @@ class MysqlTest(ApiTestCase):
     def test_termination_schema_upgrade_and_repeat_start_preserve_existing_papers(self):
         self.setup_account()
         paper = self.create()
-        self.process.terminate(); self.process.wait(timeout=10)
+        self.process.terminate(); self.process.wait(timeout=30)
         self.sql('DROP TABLE lw_paper_service_termination')
         self.sql('DELETE FROM lw_schema_version WHERE version=8')
         for attempt in range(2):
@@ -144,7 +147,7 @@ class MysqlTest(ApiTestCase):
             self.assertEqual('active', restored['serviceStatus'])
             self.assertEqual('1', self.sql('SELECT COUNT(*) FROM lw_schema_version WHERE version=8'))
             if attempt == 0:
-                self.process.terminate(); self.process.wait(timeout=10)
+                self.process.terminate(); self.process.wait(timeout=30)
                 self.sql('DELETE FROM lw_schema_version WHERE version=8')
     test_customer_types_validation = test_customer_types.CustomerTypeTest.test_customer_types_roundtrip_updates_and_validation
     test_customer_types_backup = test_customer_types.CustomerTypeTest.test_customer_types_backup_restore_and_restart
@@ -156,7 +159,7 @@ class MysqlTest(ApiTestCase):
         paper = self.call('POST', '/api/papers', {
             'title': '保留关联论文', 'serviceType': 'half', 'customerId': customer['id'], 'contractAmount': '500'}, expected=201)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('ALTER TABLE lw_customer DROP COLUMN referrer, DROP COLUMN customer_type')
         self.sql('DELETE FROM lw_schema_version WHERE version=7')
         for attempt in range(3):
@@ -175,12 +178,12 @@ class MysqlTest(ApiTestCase):
                 self.call('PUT', '/api/customers/' + customer['id'], {
                     'version': restored['version'], 'customerType': '他人介绍', 'referrer': '测试介绍人'})
                 self.process.terminate()
-                self.process.wait(timeout=10)
+                self.process.wait(timeout=30)
                 self.sql('ALTER TABLE lw_customer DROP COLUMN referrer')
                 self.sql('DELETE FROM lw_schema_version WHERE version=7')
             elif attempt == 1:
                 self.process.terminate()
-                self.process.wait(timeout=10)
+                self.process.wait(timeout=30)
 
     payment = staticmethod(test_writer_payments.WriterPaymentTest.payment)
     paper = test_writer_payments.WriterPaymentTest.paper
@@ -208,7 +211,7 @@ class MysqlTest(ApiTestCase):
         self.setup_account()
         paper = self.create(followUpAt='2030-01-12', followUpReason='升级前计划')
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('DROP TABLE lw_follow_up_history')
         self.sql('DROP TABLE lw_follow_up')
         self.sql('DELETE FROM lw_schema_version WHERE version=13')
@@ -221,7 +224,7 @@ class MysqlTest(ApiTestCase):
         self.assertEqual('1', self.sql('SELECT COUNT(*) FROM lw_follow_up'))
         self.assertEqual('2', self.sql('SELECT COUNT(*) FROM lw_follow_up_history'))
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('DELETE FROM lw_schema_version WHERE version=13')
         self.reset_client()
         self.start_server()
@@ -238,7 +241,7 @@ class MysqlTest(ApiTestCase):
         paper = self.call('POST', '/api/papers', {
             'title': '升级前跟进计划', 'followUpAt': '2030-01-12', 'followUpReason': '原事项'}, expected=201)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('ALTER TABLE lw_paper DROP COLUMN follow_up_reason')
         self.sql('DELETE FROM lw_schema_version WHERE version=6')
         for attempt in range(2):
@@ -253,7 +256,7 @@ class MysqlTest(ApiTestCase):
             if attempt == 0:
                 self.call('PUT', path, {'version': old['version'], 'followUpReason': '联系客户确认修改意见'})
                 self.process.terminate()
-                self.process.wait(timeout=10)
+                self.process.wait(timeout=30)
                 self.sql('DELETE FROM lw_schema_version WHERE version=6')
     JAVA_OPTIONS = test_files.AttachmentTest.JAVA_OPTIONS
     binary = test_files.AttachmentTest.binary
@@ -271,7 +274,7 @@ class MysqlTest(ApiTestCase):
         self.setup_account()
         paper = self.create()
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('DROP TABLE lw_paper_file')
         self.sql('ALTER TABLE lw_submission DROP COLUMN manuscript_id')
         self.sql('DELETE FROM lw_schema_version WHERE version=5')
@@ -285,7 +288,7 @@ class MysqlTest(ApiTestCase):
             if attempt == 0:
                 paper = self.upload(existing)
                 self.process.terminate()
-                self.process.wait(timeout=10)
+                self.process.wait(timeout=30)
                 self.sql('DELETE FROM lw_schema_version WHERE version=5')
         self.assertEqual(test_files.PDF, self.download_file(paper))
 
@@ -294,7 +297,7 @@ class MysqlTest(ApiTestCase):
         paper = self.upload(self.create())
         archive = self.call('GET', '/api/backup', raw=True)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         ApiTestCase.start_server(self)
         self.setup_account(username='file-account')
@@ -303,7 +306,7 @@ class MysqlTest(ApiTestCase):
         self.assertEqual(test_files.PDF, self.download_file(local))
         archive = self.call('GET', '/api/backup', raw=True)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.start_server()
         self.csrf = self.call('POST', '/api/login', {'username': 'test-user', 'password': 'Test-password-2026'})['csrf']
@@ -313,14 +316,14 @@ class MysqlTest(ApiTestCase):
 
     def test_file_legacy_import_keeps_manuscripts_and_original_vault(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         ApiTestCase.start_server(self)
         self.setup_account()
         paper = self.upload(self.create())
         original = (self.data / 'papers.vault').read_bytes()
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.start_server()
         self.csrf = self.call('POST', '/api/login', {'username': 'test-user', 'password': 'Test-password-2026'})['csrf']
@@ -350,7 +353,7 @@ class MysqlTest(ApiTestCase):
         cls.bin = next((p for p in candidates if (p/'mysqld.exe').exists()), None)
         if cls.bin is None:
             raise RuntimeError('Set MYSQL_TEST_BIN to a MySQL 8.0+ bin directory')
-        if not list((ROOT/'lib').glob('mysql-connector-j-*.jar')):
+        if not (ROOT/'target/runtime-classpath.txt').is_file():
             raise RuntimeError('MySQL JDBC driver is required in lib/')
         (ROOT/'.test-data').mkdir(exist_ok=True)
         cls.mysql_temp = tempfile.TemporaryDirectory(prefix='mysql-', dir=ROOT/'.test-data')
@@ -384,7 +387,7 @@ class MysqlTest(ApiTestCase):
                 cls.mysql_process.wait(timeout=20)
             except subprocess.TimeoutExpired:
                 cls.mysql_process.terminate()
-                cls.mysql_process.wait(timeout=10)
+                cls.mysql_process.wait(timeout=30)
 
     def start_server(self):
         if not hasattr(self, 'databases'):
@@ -395,9 +398,9 @@ class MysqlTest(ApiTestCase):
                                          '-Ddb.host=127.0.0.1', f'-Ddb.port={self.mysql_port}',
                                          '-Ddb.username=root', '-Ddb.password=', '-Ddb.sslMode=DISABLED',
                                          '-Ddb.allowPublicKeyRetrieval=true', f'-Ddb.keyFile={self.data / "database.key"}',
-                                         '-cp', os.pathsep.join(['out', 'lib/*']), 'Main'], cwd=ROOT,
+                                         '-cp', classpath('out'), 'com.zhixu.Main'], cwd=ROOT,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(160):
+        for _ in range(500):
             if self.process.poll() is not None:
                 self.fail('MySQL application server exited during startup')
             try:
@@ -406,7 +409,7 @@ class MysqlTest(ApiTestCase):
             except (OSError, urllib.error.URLError):
                 time.sleep(.05)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.fail('MySQL application server did not start')
 
     def sql(self, statement):
@@ -449,7 +452,7 @@ class MysqlTest(ApiTestCase):
         self.setup_account()
         paper = self.call('POST', '/api/papers', {'title': '升级前的客户费用', 'contractAmount': '3000'}, expected=201)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('ALTER TABLE lw_paper DROP CHECK ck_paper_contract_deposit, DROP COLUMN contract_deposit_cents')
         self.sql('DELETE FROM lw_schema_version WHERE version=4')
         self.reset_client()
@@ -465,7 +468,7 @@ class MysqlTest(ApiTestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.sql(f"UPDATE lw_paper SET contract_deposit_cents=300001 WHERE id='{paper['id']}'")
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         # Retry after DDL completed but before the version was recorded.
         self.sql('DELETE FROM lw_schema_version WHERE version=4')
         self.reset_client()
@@ -491,7 +494,7 @@ class MysqlTest(ApiTestCase):
         self.setup_account()
         full = self.call('POST', '/api/papers', {'title': '已有写作论文', 'writer': '原写作人'}, expected=201)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.sql('ALTER TABLE lw_paper DROP COLUMN service_type')
         self.sql('DELETE FROM lw_schema_version WHERE version=3')
         self.reset_client()
@@ -506,7 +509,7 @@ class MysqlTest(ApiTestCase):
         self.assertEqual('0', self.sql(f"SELECT COUNT(*) FROM lw_writing_task WHERE paper_id='{half['id']}'"))
         self.assertEqual('half', self.sql(f"SELECT service_type FROM lw_paper WHERE id='{half['id']}'"))
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         # Simulate an interrupted upgrade after DDL but before recording its checksum.
         self.sql('DELETE FROM lw_schema_version WHERE version=3')
         self.reset_client()
@@ -520,7 +523,7 @@ class MysqlTest(ApiTestCase):
         self.setup_account()
         customer = self.call('POST', '/api/customers', {'name': '已有客户'}, expected=201)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         # Recreate the deployed V001 shape, preserving the existing customer and account.
         self.sql('ALTER TABLE lw_customer DROP COLUMN cooperation_started_at')
         self.sql('DELETE FROM lw_schema_version WHERE version=2')
@@ -533,7 +536,7 @@ class MysqlTest(ApiTestCase):
         customer = self.call('PUT', path, {'version': customer['version'], 'cooperationStartedAt': '2026-01-12'})
         self.assertEqual('2026-01-12', self.sql('SELECT cooperation_started_at FROM lw_customer'))
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.start_server()
         self.reset_client()
         self.csrf = self.call('POST', '/api/login', {'username': 'test-user', 'password': 'Test-password-2026'})['csrf']
@@ -544,7 +547,7 @@ class MysqlTest(ApiTestCase):
         self.setup_account()
         customer = self.call('POST', '/api/customers', {'name': '已记录合作日期', 'cooperationStartedAt': '2026-01-12'}, expected=201)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         # Simulate a crash after ALTER TABLE committed but before the version was recorded.
         self.sql('DELETE FROM lw_schema_version WHERE version=2')
         self.start_server()
@@ -563,7 +566,7 @@ class MysqlTest(ApiTestCase):
         options.write_text('[client]\nhost=127.0.0.1\nport={}\nuser=root\n'.format(self.mysql_port), encoding='utf-8')
         options.chmod(0o600)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/backup_mysql.py'), '--database', self.database,
                                  '--defaults-file', str(options), '--key-file', str(self.data / 'database.key'),
                                  '--output', str(self.data / 'snapshots'), '--mysqldump', str(self.bin / 'mysqldump.exe')],
@@ -585,7 +588,7 @@ class MysqlTest(ApiTestCase):
         self.assertNotIn(b'Second-password-2026', sql)
         self.assertNotIn(b'private-secret-42', sql)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         # This is the class's disposable server/database, never the installed MySQL service.
         self.assertRegex(self.database, r'^lw_test_[a-f0-9]{32}$')
         command = [str(self.bin / 'mysql.exe'), '--no-defaults', '--host=127.0.0.1',
@@ -624,11 +627,11 @@ class MysqlTest(ApiTestCase):
 
     def test_legacy_import_is_atomic_and_keeps_original(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
-        subprocess.run(['javac', '-encoding', 'UTF-8', '--release', '17', '-d', 'out',
-                        *[str(p) for p in (ROOT/'src').glob('*.java')], str(ROOT/'tests/LegacyFixture.java')],
+        self.process.wait(timeout=30)
+        subprocess.run(['javac', '-cp', classpath(), '-encoding', 'UTF-8', '--release', '17', '-d', 'out',
+                         str(ROOT/'tests/LegacyFixture.java')],
                        cwd=ROOT, check=True, capture_output=True)
-        subprocess.run(['java', '-cp', 'out', 'LegacyFixture', str(self.data)], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(['java', '-cp', classpath('out'), 'com.zhixu.LegacyFixture', str(self.data)], cwd=ROOT, check=True, capture_output=True)
         original = (self.data/'papers.vault').read_bytes()
         self.start_server()
         self.assertTrue(self.call('GET', '/api/session')['initialized'])
@@ -646,7 +649,7 @@ class MysqlTest(ApiTestCase):
         self.assertEqual(original, saved[0].read_bytes())
         self.assertEqual('1', self.sql('SELECT COUNT(*) FROM lw_storage_meta WHERE legacy_import_sha256 IS NOT NULL'))
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.start_server()
         self.csrf = self.call('POST', '/api/login', {'username':'test-user','password':'Test-password-2026'})['csrf']
@@ -670,7 +673,7 @@ class MysqlTest(ApiTestCase):
         paper = self.create()
         backup = self.call('GET', '/api/backup', raw=True)
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         ApiTestCase.start_server(self)
         self.setup_account(username='local-account')
         self.call('POST', '/api/restore', {'backup':base64.b64encode(backup).decode(), 'password':'Test-password-2026'})
@@ -718,7 +721,7 @@ class MysqlTest(ApiTestCase):
         self.client,self.csrf=original_client,original_csrf
         self.assertEqual(paper,self.call('GET',path))
         self.client,self.csrf=target_client,target_csrf
-        self.process.terminate();self.process.wait(timeout=10);self.reset_client();self.start_server()
+        self.process.terminate();self.process.wait(timeout=30);self.reset_client();self.start_server()
         self.csrf=self.call('POST','/api/login',{'username':'followup-copy','password':'Copy-password-2026'})['csrf']
         persisted=self.call('GET','/api/papers/'+restored['id'])
         self.assertEqual(restored['followUps'],persisted['followUps'])

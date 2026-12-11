@@ -120,7 +120,7 @@ async function loadPapers() {
  const sequence=++dataLoadSequence,csrf=state.csrf,authenticated=state.authenticated;
  const [papers,customers]=await Promise.all([api('/api/papers'),api('/api/customers')]);
  if(sequence!==dataLoadSequence||csrf!==state.csrf||authenticated!==state.authenticated)return;
- state.papers=papers;state.customers=customers;renderShell();if(state.view==='writers')loadWriterProfiles();
+ state.papers=papers;state.customers=customers;renderShell();if(state.view==='writers')loadWriterProfiles();if(state.view==='unused'&&unusedSession===state.csrf)loadUnusedManuscripts();
 }
 
 function syncCustomerSummaries() {
@@ -221,8 +221,8 @@ function accountSettings() {
 }
 
 function renderShell() {
- const views = {writers:'写作管理',papers:'论文管理',submissions:'投稿管理',customers:'客户管理',records:'论文总览',followups:'待跟进事项',finance:'收支管理',settings:'数据与设置'};
- $('#root').innerHTML = `<div class="app-shell"><aside class="sidebar" id="sidebar">${brand()}<div class="workspace-tag">我的工作空间</div><nav class="nav" aria-label="主导航">${[['records','grid','论文总览'],['customers','users','客户管理'],['writers','edit','写作管理'],['papers','document','论文管理'],['submissions','upload','投稿管理'],['followups','calendar','待跟进事项'],['finance','wallet','收支管理'],['settings','settings','数据与设置']].map(([id,glyph,label]) => `<button class="nav-item ${state.view === id ? 'active' : ''}" data-action="navigate" data-view="${id}" ${state.view === id ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-note"><strong>${icon('shield')}安心记录，妥善保管</strong>${state.storage==='mysql'?'投稿密码加密保存，<br>业务记录可下载加密备份。':'你的投稿信息与账号密码<br>均在本机加密保存。'}</div><div class="profile"><div class="avatar">管</div><div><div class="profile-name" title="${esc(state.username||'我的工作台')}">${esc(state.username||'我的工作台')}</div><div class="profile-sub">独立工作空间</div></div><button class="icon-btn" data-action="logout" title="退出并锁定" aria-label="退出并锁定">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="icon-btn mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button>${icon('grid')}<span>工作空间</span>${icon('chevron')}<strong>${views[state.view]}</strong></div><div class="topbar-right"><button class="icon-btn" data-action="refresh" title="刷新列表" aria-label="刷新列表">${icon('refresh')}</button><span class="today-text">${new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</span><span class="connection"><span class="dot"></span>本地工作台</span></div></header><div class="content" id="content"></div></main></div>`;
+ const views = {unused:'废稿管理',writers:'写作管理',papers:'论文管理',submissions:'投稿管理',customers:'客户管理',records:'论文总览',followups:'待跟进事项',finance:'收支管理',settings:'数据与设置'};
+ $('#root').innerHTML = `<div class="app-shell"><aside class="sidebar" id="sidebar">${brand()}<div class="workspace-tag">我的工作空间</div><nav class="nav" aria-label="主导航">${[['records','grid','论文总览'],['customers','users','客户管理'],['writers','edit','写作管理'],['papers','document','论文管理'],['submissions','upload','投稿管理'],['unused','document','废稿管理'],['followups','calendar','待跟进事项'],['finance','wallet','收支管理'],['settings','settings','数据与设置']].map(([id,glyph,label]) => `<button class="nav-item ${state.view === id ? 'active' : ''}" data-action="navigate" data-view="${id}" ${state.view === id ? 'aria-current="page"' : ''}>${icon(glyph)}<span>${label}</span></button>`).join('')}</nav><div class="sidebar-bottom"><div class="local-note"><strong>${icon('shield')}安心记录，妥善保管</strong>${state.storage==='mysql'?'投稿密码加密保存，<br>业务记录可下载加密备份。':'你的投稿信息与账号密码<br>均在本机加密保存。'}</div><div class="profile"><div class="avatar">管</div><div><div class="profile-name" title="${esc(state.username||'我的工作台')}">${esc(state.username||'我的工作台')}</div><div class="profile-sub">独立工作空间</div></div><button class="icon-btn" data-action="logout" title="退出并锁定" aria-label="退出并锁定">${icon('logout')}</button></div></div></aside><main class="main"><header class="topbar"><div class="breadcrumb"><button class="icon-btn mobile-menu" data-action="menu" aria-label="打开导航">${icon('menu')}</button>${icon('grid')}<span>工作空间</span>${icon('chevron')}<strong>${views[state.view]}</strong></div><div class="topbar-right"><button class="icon-btn" data-action="refresh" title="刷新列表" aria-label="刷新列表">${icon('refresh')}</button><span class="today-text">${new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}</span><span class="connection"><span class="dot"></span>本地工作台</span></div></header><div class="content" id="content"></div></main></div>`;
  renderContent();
 }
 
@@ -247,6 +247,7 @@ function followUpStats() {
 }
 function footer() { return `<footer class="footer-note"><span>${icon('shield')}${state.storage==='mysql'?'数据保存在 MySQL · 投稿密码默认隐藏':'数据保存在本机 · 密码默认隐藏'}</span><span>知序 PAPER DESK &nbsp; / &nbsp; 让每一次投稿都有迹可循</span></footer>`; }
 function renderContent() {
+ if(state.view==='unused')return renderUnusedManuscripts();
  if(state.view==='writers')return renderWriterManagement();
  closePageSizeMenu();
  if(state.view==='followups')return renderFollowUps();
@@ -674,7 +675,8 @@ function renderDetail() {
  </section></div>`);
 }
 function basicDetail(p) {
- return `<div class="actions" style="margin-bottom:18px">${btn('new-followup','新增跟进事项','plus','',`data-id="${esc(p.id)}"`)}${btn('followup-detail','查看跟进事项','','',`data-id="${esc(p.id)}"`)}</div>`+settlementSummary(p)+manuscriptSummary(p)+writingOverview(p)+`<div class="detail-meta">${detailField('当前状态',badge(p.status))}${detailField('客户 / 委托人',esc(p.customer))}${hasWriting(p)?detailField('写作者 / 合作人',esc(p.writer)):''}${detailField('作者',esc(p.authors))}${detailField('作者简介',`<span class="author-bio-text">${esc(p.authorBio||'未填写')}</span>`,true)}${detailField('投稿期刊',esc(p.journal))}${detailField('投稿系统',esc(p.submissionSystem))}${detailField('投稿日期',dateLabel(p.submittedAt))}${detailField('下次跟进',`${serviceEnded(p)?'服务已终止 · 原计划 ':''}${dateLabel(p.followUpAt)}${due(p)?' <span class="due-date">已到跟进时间</span>':''}`)}${detailField('跟进事项 / 由来',`<span class="follow-up-reason">${esc(followUpReasonLabel(p))}</span>`,true)}${detailField('投稿网址',p.submissionUrl?`<a href="${esc(p.submissionUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.submissionUrl)} ${icon('link')}</a>`:'',true)}</div><div class="credential-box"><h3 class="section-heading">${icon('lock')}账号与绑定信息</h3><div class="detail-meta">${detailField('投稿账号',esc(p.submissionAccount))}${detailField('投稿密码',p.hasPassword?`<div class="password-row"><span id="password-value" class="password-value">••••••••••</span><button class="text-btn" data-action="reveal-password" id="reveal-button">${icon('eye')}显示</button></div>`:'未保存')}${detailField('绑定邮箱',esc(p.boundEmail))}${detailField('绑定手机号',esc(p.boundPhone))}</div></div><div class="section-heading" style="margin-top:26px">${icon('document')}备注</div><div class="detail-note">${esc(p.notes||'暂无备注')}</div><p class="panel-hint" style="margin-top:20px">建立于 ${instantLabel(p.createdAt)} &nbsp; · &nbsp; 更新于 ${instantLabel(p.updatedAt)}</p>`;
+ const receipts=customerReceiptTotals(p);
+ return `<div class="actions" style="margin-bottom:18px">${btn('new-followup','新增跟进事项','plus','',`data-id="${esc(p.id)}"`)}${btn('followup-detail','查看跟进事项','','',`data-id="${esc(p.id)}"`)}</div>${settlementSummary(p)}<h3 class="section-heading">${icon('document')}文章与客户</h3><div class="detail-meta">${detailField('当前状态',badge(p.status))}${detailField('客户 / 委托人',esc(p.customer))}${detailField('作者',esc(p.authors))}${detailField('作者简介',`<span class="author-bio-text">${esc(p.authorBio||'未填写')}</span>`,true)}${detailField('下次跟进',`${serviceEnded(p)?'服务已终止 · 原计划 ':''}${dateLabel(p.followUpAt)}${due(p)?' <span class="due-date">已到跟进时间</span>':''}`)}${detailField('跟进事项 / 由来',`<span class="follow-up-reason">${esc(followUpReasonLabel(p))}</span>`,true)}</div><h3 class="section-heading">${icon('wallet')}服务费用</h3><div class="detail-meta">${detailField('原约定服务费',yuan(p.contractCents))}${detailField('约定定金',yuan(p.contractDepositCents))}${detailField('实际已收定金',yuan(receipts.deposit))}${detailField('实际已收尾款',yuan(receipts.balance))}${detailField(serviceEnded(p)?'最终待收':'待收尾款',yuan(p.receivableCents))}${serviceEnded(p)?detailField('客户最终结算',yuan(effectiveContract(p))):''}</div><h3 class="section-heading">${icon('link')}关联期刊</h3><div class="detail-meta">${detailField('投稿期刊',esc(p.journal))}${detailField('投稿系统',esc(p.submissionSystem))}${detailField('投稿日期',dateLabel(p.submittedAt))}${detailField('投稿网址',p.submissionUrl?`<a href="${esc(p.submissionUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.submissionUrl)} ${icon('link')}</a>`:'',true)}</div>${writingOverview(p)}<div class="credential-box"><h3 class="section-heading">${icon('lock')}账号与绑定信息</h3><div class="detail-meta">${detailField('投稿账号',esc(p.submissionAccount))}${detailField('投稿密码',p.hasPassword?`<div class="password-row"><span id="password-value" class="password-value">••••••••••</span><button class="text-btn" data-action="reveal-password" id="reveal-button">${icon('eye')}显示</button></div>`:'未保存')}${detailField('绑定邮箱',esc(p.boundEmail))}${detailField('绑定手机号',esc(p.boundPhone))}</div></div>${publicationAccounts(p).length?publicationFeeSummary(p,false):''}${manuscriptSummary(p)}<h3 class="section-heading">${icon('document')}备注</h3><div class="detail-note">${esc(p.notes||'暂无备注')}</div><p class="panel-hint" style="margin-top:20px">建立于 ${instantLabel(p.createdAt)} &nbsp; · &nbsp; 更新于 ${instantLabel(p.updatedAt)}</p>`;
 }
 function financeDetail(p) {
  const transactions=[...p.transactions].sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));
@@ -750,7 +752,7 @@ function navigateTo(view,customerId='') {
  state.view=view;state.tab='all';state.financeType='balances';resetFilters();
  state.customerId=customerId;closeOverlay();renderShell();if(view==='writers')loadWriterProfiles();
 }
-function renderResults() { if(state.view==='writers')return renderWriterResults(); if(state.view==='papers')return renderManagedPaperResults();if(state.view==='submissions')return renderSubmissionResults();if(state.view==='customers')return renderCustomerResults();state.view==='finance'?renderFinanceResults():renderPaperResults(); }
+function renderResults() { if(state.view==='unused')return renderUnusedResults();if(state.view==='writers')return renderWriterResults(); if(state.view==='papers')return renderManagedPaperResults();if(state.view==='submissions')return renderSubmissionResults();if(state.view==='customers')return renderCustomerResults();state.view==='finance'?renderFinanceResults():renderPaperResults(); }
 
 document.addEventListener('click', async event => {
  if(pageSizeMenu&&!pageSizeMenu.trigger.contains(event.target)&&!pageSizeMenu.element.contains(event.target))closePageSizeMenu();
@@ -796,7 +798,7 @@ document.addEventListener('click', async event => {
   else if(action==='page-size-option')selectPageSize(button.dataset.pageSize);
   else if(action==='page'){state.page=Number(button.dataset.page);renderResults();}
   else if(action==='clear-filters'){resetFilters();renderContent();}
-  else if(action==='refresh'){button.disabled=true;await loadPapers();toast('刷新成功');}
+  else if(action==='refresh'){button.disabled=true;if(state.view==='unused'){await loadUnusedManuscripts();return;}await loadPapers();toast('刷新成功');}
   else if(action==='detail'||action==='detail-finance')await openDetail(button.dataset.id,action==='detail-finance'?'finance':'basic');
   else if(action==='paper-files')await openDetail(button.dataset.id,'files');
   else if(action==='detail-tab'){clearTimeout(credentialTimer);state.drawer.tab=button.dataset.tab;renderDetail();}
@@ -836,13 +838,15 @@ document.addEventListener('click', async event => {
    const p=await api(`/api/papers/${encodeURIComponent(id)}`);
    if(!current())return;
    confirmModal('确认删除？',`“${p.title}”（${p.code}）\n一并删除：${hasWriting(p)?'写作安排、':''}${p.submissions?.length||0} 次投稿（含账号、历史）、${sortedManuscripts(p).length} 个稿件版本和 ${p.transactions?.length||0} 笔收支及财务记录。\n客户和其他论文保留。删除会清除该论文的全部数据，此操作无法撤销。`,async()=>{
-    const origin=saveContext();
-    await request('DELETE',`/api/papers/${encodeURIComponent(p.id)}`,{version:p.version});
-    if(origin.csrf!==state.csrf)return;dataLoadSequence++;
-    state.papers=state.papers.filter(paper=>paper.id!==p.id);syncCustomerSummaries();
-    if(origin.current())closeOverlay();renderShell();toast('删除成功');
-    try{await loadPapers();}catch(error){if(state.authenticated)toast('删除成功，列表刷新失败，请点击刷新。',true);}
-   },'确认删除',true);
+    confirmModal('再次确认删除论文？',`即将永久删除“${p.title}”（${p.code}）及全部关联记录。此操作无法撤销，请再次确认。`,async()=>{
+     const origin=saveContext();
+     await request('DELETE',`/api/papers/${encodeURIComponent(p.id)}`,{version:p.version});
+     if(origin.csrf!==state.csrf)return;dataLoadSequence++;
+     state.papers=state.papers.filter(paper=>paper.id!==p.id);syncCustomerSummaries();
+     if(origin.current())closeOverlay();renderShell();toast('删除成功');
+     try{await loadPapers();}catch(error){if(state.authenticated)toast('删除成功，列表刷新失败，请点击刷新。',true);}
+    },'仍要删除',true);
+   },'继续删除',true);
   }
   else if(action==='delete-transaction')reversalEditor(button.dataset.id);
   else if(action==='cancel-modal')cancelModal();

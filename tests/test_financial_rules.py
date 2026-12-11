@@ -1,4 +1,5 @@
 """Exercise write-side amount limits, concurrency, and unchanged historical overpayments."""
+from java_runtime import classpath, ensure_build, compile_fixture
 import base64
 import concurrent.futures
 import datetime
@@ -61,7 +62,7 @@ class FinancialRulesTest(ApiTestCase):
             request=urllib.request.Request(self.base+path+'/transactions',data=json.dumps(payload).encode(),method='POST',
                   headers={'Content-Type':'application/json','X-CSRF-Token':self.csrf})
             try:
-                with self.client.open(request,timeout=10) as response:return response.code
+                with self.client.open(request,timeout=30) as response:return response.code
             except urllib.error.HTTPError as error:
                 code=error.code;error.close();return code
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:codes=list(pool.map(request_status,range(2)))
@@ -77,9 +78,9 @@ class FinancialRulesTest(ApiTestCase):
         paper=self.finance_tx(paper,'incoming_deposit','1000')
         backup=self.data/'legacy-receipt.vault';backup.write_bytes(self.call('GET','/api/backup',raw=True))
         helper=self.data/'legacy-finance-classes';helper.mkdir()
-        subprocess.run(['javac','-encoding','UTF-8','--release','17','-d',str(helper),
-                        *[str(source) for source in (ROOT/'src').glob('*.java')],str(ROOT/'tests'/'LegacyFinanceFixture.java')],cwd=ROOT,check=True,capture_output=True)
-        subprocess.run(['java','-cp',str(helper),'LegacyFinanceFixture',str(backup),'Test-password-2026'],cwd=ROOT,check=True,capture_output=True)
+        subprocess.run(['javac','-cp',classpath(),'-encoding','UTF-8','--release','17','-d',str(helper),
+                        str(ROOT/'tests'/'LegacyFinanceFixture.java')],cwd=ROOT,check=True,capture_output=True)
+        subprocess.run(['java','-cp',classpath(helper),'com.zhixu.LegacyFinanceFixture',str(backup),'Test-password-2026'],cwd=ROOT,check=True,capture_output=True)
         self.call('POST','/api/restore',{'backup':base64.b64encode(backup.read_bytes()).decode(),'password':'Test-password-2026'})
         paper=self.call('GET',path);self.assertEqual(2988800,paper['contractReceivedCents'])
         paper=self.call('PUT',path,{'version':paper['version'],'title':'保留旧金额，允许修改资料'})

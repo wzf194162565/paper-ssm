@@ -1,4 +1,5 @@
 """Relationships, multiple submissions and financial rollups against the real server."""
+from java_runtime import classpath, ensure_build, compile_fixture
 import base64
 import json
 import pathlib
@@ -53,10 +54,10 @@ class BusinessTest(ApiTestCase):
         archive.write_bytes(self.call('GET', '/api/backup', raw=True))
         helper = self.data / 'writing-fixture'
         helper.mkdir()
-        subprocess.run(['javac', '-encoding', 'UTF-8', '--release', '17', '-d', str(helper),
-                        *[str(p) for p in (ROOT / 'src').glob('*.java')],
+        subprocess.run(['javac', '-cp', classpath(), '-encoding', 'UTF-8', '--release', '17', '-d', str(helper),
+                        
                         str(ROOT / 'tests/WritingFixture.java')], cwd=ROOT, check=True, capture_output=True)
-        subprocess.run(['java', '-cp', str(helper), 'WritingFixture',
+        subprocess.run(['java', '-cp', classpath(helper), 'com.zhixu.WritingFixture',
                         str(archive), 'Test-password-2026'], cwd=ROOT, check=True, capture_output=True)
         self.call('POST', '/api/restore', {'backup': base64.b64encode(archive.read_bytes()).decode(), 'password': 'Test-password-2026'})
         path = '/api/papers/' + paper['id']
@@ -70,7 +71,7 @@ class BusinessTest(ApiTestCase):
             self.assertEqual(today.isoformat(), result['writingDeliveredAt'])
         paper = self.call('PUT', path, {'version': paper['version'], 'notes': '保留原始交稿日期'})
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.start_server()
         self.csrf = self.call('POST', '/api/login', {'username': 'test-user', 'password': 'Test-password-2026'})['csrf']
@@ -118,7 +119,7 @@ class BusinessTest(ApiTestCase):
             self.call('PUT', f"/api/papers/{paper['id']}", {'version': paper['version'], 'contractDepositAmount': '0'})
         self.call('POST', '/api/restore', {'backup': base64.b64encode(backup).decode(), 'password': 'Test-password-2026'})
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()
@@ -171,7 +172,7 @@ class BusinessTest(ApiTestCase):
         self.assertEqual(20000, summary['contractCents'])
         self.assertEqual(3000, summary['receivedCents'])
         self.assertEqual(17000, summary['receivableCents'])
-        self.process.terminate(); self.process.wait(timeout=10)
+        self.process.terminate(); self.process.wait(timeout=30)
         self.reset_client(); self.csrf = ''; self.start_server()
         self.csrf = self.call('POST', '/api/login', {'username':'test-user','password':'Test-password-2026'})['csrf']
         self.call('GET', path, expected=404)
@@ -199,7 +200,7 @@ class BusinessTest(ApiTestCase):
         self.assertEqual(3, len({s['id'] for s in before['submissions']}))
         self.assertEqual(before['submissions'][-1]['id'], before['activeSubmissionId'])
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()
@@ -214,10 +215,10 @@ class BusinessTest(ApiTestCase):
         self.setup_account()
         fixture = self.data / 'old-schema2'
         fixture.mkdir()
-        subprocess.run(['javac', '-encoding', 'UTF-8', '--release', '17', '-d', 'out',
-                        *[str(p) for p in (ROOT / 'src').glob('*.java')], str(ROOT / 'tests' / 'LegacyFixture.java')],
+        subprocess.run(['javac', '-cp', classpath(), '-encoding', 'UTF-8', '--release', '17', '-d', 'out',
+                         str(ROOT / 'tests' / 'LegacyFixture.java')],
                        cwd=ROOT, check=True, capture_output=True)
-        subprocess.run(['java', '-cp', 'out', 'LegacyFixture', str(fixture), '2'], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(['java', '-cp', classpath('out'), 'com.zhixu.LegacyFixture', str(fixture), '2'], cwd=ROOT, check=True, capture_output=True)
         backup = (fixture / 'papers.vault').read_bytes()
         self.call('POST', '/api/restore', {'backup': base64.b64encode(backup).decode(), 'password': 'Test-password-2026'})
         paper = self.call('GET', '/api/papers')[0]
@@ -271,7 +272,7 @@ class BusinessTest(ApiTestCase):
         self.call('DELETE', path, {'version': half['version']})
         self.call('POST', '/api/restore', {'backup': base64.b64encode(backup).decode(), 'password': 'Test-password-2026'})
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()
@@ -318,7 +319,7 @@ class BusinessTest(ApiTestCase):
         self.assertEqual('', self.call('GET', path)['cooperationStartedAt'])
         self.call('POST', '/api/restore', {'backup': base64.b64encode(backup).decode(), 'password': 'Test-password-2026'})
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()
@@ -530,11 +531,11 @@ class BusinessTest(ApiTestCase):
 
     def test_migration_of_legacy_encrypted_data_and_backup(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         fixture_path = pathlib.Path(__file__).with_name('LegacyFixture.java')
-        subprocess.run(['javac','-encoding','UTF-8','--release','17','-d','out',*[str(p) for p in (ROOT/'src').glob('*.java')],str(fixture_path)],
+        subprocess.run(['javac','-cp',classpath(),'-encoding','UTF-8','--release','17','-d','out',str(fixture_path)],
                        cwd=ROOT,check=True,capture_output=True)
-        subprocess.run(['java','-cp','out','LegacyFixture',str(self.data)],cwd=ROOT,check=True,capture_output=True)
+        subprocess.run(['java','-cp',classpath('out'),'com.zhixu.LegacyFixture',str(self.data)],cwd=ROOT,check=True,capture_output=True)
         before = (self.data/'papers.vault').read_bytes()
         self.start_server()
         self.csrf = self.call('POST','/api/login',{'username':'test-user','password':'Test-password-2026'})['csrf']
@@ -555,7 +556,7 @@ class BusinessTest(ApiTestCase):
         self.call('POST','/api/restore',{'backup':base64.b64encode(before).decode(),'password':'Test-password-2026'})
         self.assertEqual(1,len(self.call('GET','/api/customers')))
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client();self.csrf='';self.start_server()
         self.csrf=self.call('POST','/api/login',{'username':'test-user','password':'Test-password-2026'})['csrf']
         self.assertEqual(1,len(self.call('GET','/api/papers')[0]['submissions']))

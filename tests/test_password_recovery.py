@@ -1,4 +1,5 @@
 """Exercise real HTTP recovery and SMTP delivery with disposable accounts and a local inbox."""
+from java_runtime import classpath, ensure_build, compile_fixture
 import concurrent.futures
 import json
 import re
@@ -30,7 +31,7 @@ class RecoveryCases:
 
     def restart(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
+        self.process.wait(timeout=30)
         self.reset_client()
         self.csrf = ''
         self.start_server()
@@ -177,10 +178,10 @@ class RecoveryTest(RecoveryCases, ApiTestCase):
 
 class RecoveryClockTest(unittest.TestCase):
     def test_recovery_expiry_resend_and_source_limits(self):
-        sources = [str(path) for path in (ROOT / 'src').glob('*.java')]
-        subprocess.run(['javac', '-encoding', 'UTF-8', '--release', '17', '-d', 'out',
+        sources = []
+        subprocess.run(['javac', '-cp', classpath(), '-encoding', 'UTF-8', '--release', '17', '-d', 'out',
                         *sources, str(ROOT / 'tests/RecoveryFixture.java')], cwd=ROOT, check=True, capture_output=True)
-        subprocess.run(['java', '-cp', 'out', 'RecoveryFixture'], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(['java', '-cp', classpath('out'), 'com.zhixu.RecoveryFixture'], cwd=ROOT, check=True, capture_output=True)
 
 
 if __name__ == '__main__':

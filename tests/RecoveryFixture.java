@@ -1,3 +1,5 @@
+package com.zhixu;
+
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class RecoveryFixture {
