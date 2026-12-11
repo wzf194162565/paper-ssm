@@ -298,10 +298,19 @@ public final class MysqlStore implements ApplicationStore {
                 migrateWriterAssignments(c);
                 migrateWriterProfileDeletion(c);
                 migrateUnusedManuscripts(c);
+                migrateUnusedManuscriptFiles(c);
                 execute(c,"INSERT IGNORE INTO lw_workspace(id,name,state_revision,created_at,updated_at) VALUES(?,?,0,UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",WORKSPACE,"知序工作空间");
                 seedRoles(c);
             }finally{scalar(c,"SELECT RELEASE_LOCK(?)",lockName);}
         }
+    }
+    private void migrateUnusedManuscriptFiles(Connection c) throws Exception {
+        String script=readMigration("db/mysql/V020__unused_manuscript_files.sql");
+        String checksum=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(script.getBytes(StandardCharsets.UTF_8)));
+        String saved=scalar(c,"SELECT checksum FROM lw_schema_version WHERE version=20");
+        if(!saved.isEmpty()){if(!saved.equals(checksum))throw new IllegalStateException("V020 checksum mismatch");return;}
+        try(Statement statement=c.createStatement()){statement.execute(script.strip().replaceFirst(";$",""));}
+        execute(c,"INSERT INTO lw_schema_version(version,description,checksum,installed_at) VALUES(20,?,?,UTC_TIMESTAMP(6))","Unused manuscript files",checksum);
     }
     private void migrateUnusedManuscripts(Connection c) throws Exception {
         String script=readMigration("db/mysql/V019__unused_manuscripts.sql");

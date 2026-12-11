@@ -40,13 +40,17 @@ final class MysqlStateMapper {
     static final Table WRITERS = table("lw_writer","id",s("id","id"),s("name","name"),s("phone","phone"),s("email","email"),s("wechat","wechat"),s("specialties","specialties"),s("notes","notes"),s("status","status"),n("version","version"),t("created_at","createdAt"),t("updated_at","updatedAt"),t("deleted_at","deletedAt"));
     static final Table ASSIGNMENTS=table("lw_writer_assignment","id",s("id","id"),s("paper_id","paperId"),s("writer_id","writerId"),s("writer_name","writer"),n("fee_cents","writerFeeCents"),n("deposit_cents","writerDepositCents"),n("final_cents","finalCents"),s("status","writingStatus"),d("start_at","writingStartAt"),d("due_at","writingDueAt"),d("delivered_at","writingDeliveredAt"),s("reason","reason"),s("closed_at","closedAt"),t("created_at","createdAt"));
     static final Table UNUSED = table("lw_unused_manuscript","id",s("id","id"),s("title","title"),s("writer","writer"),d("written_at","writtenAt"),s("journals","journals"),n("cost_cents","costCents"),s("reason","reason"),s("notes","notes"),s("status","status"),n("version","version"),t("created_at","createdAt"),t("updated_at","updatedAt"));
-    static final List<Table> TABLES = List.of(UNUSED,WRITERS,CUSTOMERS,PAPERS,WRITING,ASSIGNMENTS,FILES,SUBMISSIONS,CREDENTIALS,COST_ACCOUNTS,TRANSACTIONS,FINANCIAL_AUDIT,HISTORY,CURRENT,TERMINATIONS,PUBLICATION_FEES,FOLLOW_UPS,FOLLOW_UP_HISTORY);
+    static final Table UNUSED_FILES = new Table("lw_unused_manuscript_file","id",FILES.columns());
+    static final List<Table> TABLES = List.of(UNUSED,UNUSED_FILES,WRITERS,CUSTOMERS,PAPERS,WRITING,ASSIGNMENTS,FILES,SUBMISSIONS,CREDENTIALS,COST_ACCOUNTS,TRANSACTIONS,FINANCIAL_AUDIT,HISTORY,CURRENT,TERMINATIONS,PUBLICATION_FEES,FOLLOW_UPS,FOLLOW_UP_HISTORY);
 
     MysqlStateMapper(String workspace, DatabaseCrypto crypto, MybatisAccess mybatis) throws Exception { this.mybatis=mybatis;this.workspace=workspace;this.crypto=crypto;fingerprint=crypto.fingerprint(); }
 
     Map<String,Object> read(Connection connection, String username) throws Exception {
         Map<String,Object> state = new LinkedHashMap<>(); state.put("schema",2);state.put("username",username);
         state.put("unusedManuscripts",new ArrayList<>(readTable(connection,UNUSED,"created_at,id")));
+        Map<String,Map<String,Object>> unusedById=new HashMap<>();
+        for(Object item:UnusedManuscriptService.records(state)){var r=Json.object(item);r.put("files",new ArrayList<>());unusedById.put(Main.string(r,"id"),r);}
+        for(var f:readTable(connection,UNUSED_FILES,"revision,id")){String parent=Main.string(f,"paperId");f.remove("paperId");Json.array(required(unusedById,parent).get("files")).add(f);}
         state.put("writers",new ArrayList<>(readTable(connection,WRITERS,"name,id")));
         List<Object> customers = new ArrayList<>(readTable(connection,CUSTOMERS,"updated_at,id"));state.put("customers",customers);
         List<Object> papers = new ArrayList<>(readTable(connection,PAPERS,"created_at,id"));state.put("papers",papers);
@@ -155,7 +159,10 @@ final class MysqlStateMapper {
 
     private Map<Table,Map<String,Row>> flatten(Map<String,Object> state) {
         Map<Table,Map<String,Row>> result=new LinkedHashMap<>();for(Table table:TABLES)result.put(table,new LinkedHashMap<>());
-        for(Object item:UnusedManuscriptService.records(state))add(result,UNUSED,Json.object(item));
+        for(Object item:UnusedManuscriptService.records(state)){
+            var record=Json.object(item);add(result,UNUSED,record);
+            for(Object file:AttachmentService.files(record)){var f=new LinkedHashMap<>(Json.object(file));f.put("paperId",record.get("id"));add(result,UNUSED_FILES,f);}
+        }
         for(Object item:WriterService.profiles(state))add(result,WRITERS,Json.object(item));
         for(Object item:Json.array(state.get("customers")))add(result,CUSTOMERS,Json.object(item));
         for(Object item:Json.array(state.get("papers"))) {

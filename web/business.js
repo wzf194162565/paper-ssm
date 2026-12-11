@@ -20,11 +20,11 @@ function renderUnusedManuscripts(load=true){
 function renderUnusedResults(){
  if(unusedSession!==state.csrf)return;
  const records=filteredUnusedManuscripts(),paging=pagination(records.length);
- $('#results').innerHTML=records.length?`<div class="table-scroll"><table><thead><tr><th>序号</th><th>文章题目 / 入库原因</th><th>写作人</th><th>写作完成日期</th><th>已投期刊</th><th>写作成本</th><th>库存状态</th><th>操作</th></tr></thead><tbody>${records.slice((state.page-1)*state.pageSize,state.page*state.pageSize).map((r,i)=>`<tr>${sequenceCell(i)}<td class="paper-cell"><button class="paper-title" data-action="unused-edit" data-id="${esc(r.id)}">${esc(r.title)}</button><div class="cell-sub">${esc(r.reason||'未填写入库原因')}</div>${r.notes?`<div class="cell-sub">${esc(r.notes)}</div>`:''}</td><td>${esc(r.writer)}</td><td>${dateLabel(r.writtenAt)}</td><td><span class="author-bio-text">${esc(r.journals||'尚未投稿')}</span></td><td class="cell-money">${yuan(r.costCents)}</td><td>${badge(r.status)}</td><td><div class="paper-row-actions">${btn('unused-edit','编辑','edit','small',`data-id="${esc(r.id)}"`)}${btn('unused-delete','删除','trash','small danger',`data-id="${esc(r.id)}"`)}</div></td></tr>`).join('')}</tbody></table></div>${paging}`:businessEmpty('document','暂无符合条件的废稿','记录暂未售出的文章，之后可以按写作人或期刊搜索。','unused-new','新增');
+ $('#results').innerHTML=records.length?`<div class="table-scroll"><table><thead><tr><th>序号</th><th>文章题目 / 入库原因</th><th>写作人</th><th>写作完成日期</th><th>已投期刊</th><th>写作成本</th><th>库存状态</th><th>操作</th></tr></thead><tbody>${records.slice((state.page-1)*state.pageSize,state.page*state.pageSize).map((r,i)=>`<tr>${sequenceCell(i)}<td class="paper-cell"><button class="paper-title" data-action="unused-edit" data-id="${esc(r.id)}">${esc(r.title)}</button><div class="cell-sub">${esc(r.reason||'未填写入库原因')}</div>${r.notes?`<div class="cell-sub">${esc(r.notes)}</div>`:''}</td><td>${esc(r.writer)}</td><td>${dateLabel(r.writtenAt)}</td><td><span class="author-bio-text">${esc(r.journals||'尚未投稿')}</span></td><td class="cell-money">${yuan(r.costCents)}</td><td>${badge(r.status)}</td><td><div class="paper-row-actions">${btn('unused-edit',`稿件（${(r.files||[]).length}）`,'document','small',`data-id="${esc(r.id)}"`)}${btn('unused-edit','编辑','edit','small',`data-id="${esc(r.id)}"`)}${btn('unused-delete','删除','trash','small danger',`data-id="${esc(r.id)}"`)}</div></td></tr>`).join('')}</tbody></table></div>${paging}`:businessEmpty('document','暂无符合条件的废稿','记录暂未售出的文章，之后可以按写作人或期刊搜索。','unused-new','新增');
 }
 function openUnusedEditor(r=null){
  state.drawer={kind:'unused-edit',record:r};
- setOverlay(`<div class="overlay"><section class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title"><header class="drawer-head"><div><h2 id="drawer-title">${r?'编辑':'新增'}废稿</h2><p>记录可再次出售的已完成文章</p></div>${btn('close','关闭')}</header><form id="unused-form" novalidate style="display:contents"><div class="drawer-body"><div class="form-grid">${field('title','文章题目',r?.title,{required:true,full:true,max:300})}${field('writer','写作人',r?.writer,{required:true,max:300})}${field('writtenAt','写作完成日期',r?.writtenAt,{type:'date',required:true,maxDate:today()})}${field('costAmount','写作成本（元）',((r?.costCents||0)/100).toFixed(2),{type:'number',required:true,hint:'实际写作成本，仅作库存记录，不重复计入收支。'})}${field('status','库存状态',r?.status||'待售',{select:['待售','已售出'],required:true})}${field('journals','历史投稿期刊',r?.journals,{textarea:true,full:true,max:5000,placeholder:'请逐行填写期刊名称，可补充投稿日期、处理结果及退稿原因。'})}${field('reason','入库原因',r?.reason,{textarea:true,full:true,max:1000,placeholder:'例如：尚未匹配客户、客户取消需求。'})}${field('notes','备注',r?.notes,{textarea:true,full:true,max:5000,placeholder:'研究方向、适用客户、出售情况等。'})}</div></div><footer class="drawer-foot">${formFeedback()}<div class="actions">${btn('close','取消')}<button class="btn primary" type="submit">保存</button></div></footer></form></section></div>`);
+ setOverlay(`<div class="overlay"><section class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title"><header class="drawer-head"><div><h2 id="drawer-title">${r?'编辑':'新增'}废稿</h2><p>记录可再次出售的已完成文章</p></div>${btn('close','关闭')}</header><form id="unused-form" novalidate style="display:contents"><div class="drawer-body"><div class="form-grid">${field('title','文章题目',r?.title,{required:true,full:true,max:300})}${field('writer','写作人',r?.writer,{required:true,max:300})}${field('writtenAt','写作完成日期',r?.writtenAt,{type:'date',required:true,maxDate:today()})}${field('costAmount','写作成本（元）',((r?.costCents||0)/100).toFixed(2),{type:'number',required:true,hint:'实际写作成本，仅作库存记录，不重复计入收支。'})}${field('status','库存状态',r?.status||'待售',{select:['待售','已售出'],required:true})}${field('journals','历史投稿期刊',r?.journals,{textarea:true,full:true,max:5000,placeholder:'请逐行填写期刊名称，可补充投稿日期、处理结果及退稿原因。'})}${field('reason','入库原因',r?.reason,{textarea:true,full:true,max:1000,placeholder:'例如：尚未匹配客户、客户取消需求。'})}${field('notes','备注',r?.notes,{textarea:true,full:true,max:5000,placeholder:'研究方向、适用客户、出售情况等。'})}</div>${fileUploadFields(false,r,'unused-manuscripts')}</div><footer class="drawer-foot">${formFeedback()}<div class="actions">${btn('close','取消')}<button class="btn primary" type="submit">保存</button></div></footer></form></section></div>`);
 }
 document.addEventListener('click',async event=>{
  const button=event.target.closest('[data-action]');if(!button||button.disabled||fileTransferBusy)return;
@@ -35,7 +35,7 @@ document.addEventListener('click',async event=>{
   else if(action==='unused-edit'){const r=unusedRecords.find(r=>r.id===id);if(!r)throw new Error('记录不存在，请刷新');openUnusedEditor(r);}
   else if(action==='unused-delete'){
    const r=unusedRecords.find(r=>r.id===id);if(!r)throw new Error('记录不存在，请刷新');
-   confirmModal('删除废稿记录？',`确认删除“${r.title}”？此操作不可撤销。原论文和实际收支记录保留。`,async()=>{const origin=saveContext();await request('DELETE',`/api/unused-manuscripts/${encodeURIComponent(id)}`,{version:r.version});if(origin.csrf!==state.csrf)return;unusedRecords=unusedRecords.filter(r=>r.id!==id);if(origin.current())closeOverlay();if(state.view==='unused')renderUnusedManuscripts(false);toast('删除成功');},'确认删除',true);
+   confirmModal('删除废稿记录？',`确认删除“${r.title}”？此操作将同时删除该废稿的全部稿件文件，不可撤销。原论文和实际收支记录保留。`,async()=>{const origin=saveContext();await request('DELETE',`/api/unused-manuscripts/${encodeURIComponent(id)}`,{version:r.version});if(origin.csrf!==state.csrf)return;unusedRecords=unusedRecords.filter(r=>r.id!==id);if(origin.current())closeOverlay();if(state.view==='unused')renderUnusedManuscripts(false);toast('删除成功');},'确认删除',true);
   }else if(action==='unused-export'){
    const records=filteredUnusedManuscripts();if(!records.length)return toast('当前没有可导出的记录',true);
    csvDownload(`废稿库存-${today()}.csv`,[['文章题目','写作人','写作完成日期','已投期刊','写作成本（元）','库存状态','入库原因','备注'],...records.map(r=>[r.title,r.writer,r.writtenAt,r.journals,r.costCents/100,r.status,r.reason,r.notes])]);
@@ -44,10 +44,22 @@ document.addEventListener('click',async event=>{
 });
 document.addEventListener('submit',async event=>{
  const form=event.target;if(form.id!=='unused-form')return;event.preventDefault();
- const button=$('[type=submit]',form);if(button.disabled||!validateForm(form))return;
- const origin=saveContext(),r=origin.drawer.record,data=Object.fromEntries(new FormData(form));button.disabled=true;
- try{const saved=await request(r?'PUT':'POST',`/api/unused-manuscripts${r?'/'+encodeURIComponent(r.id):''}`,{...data,...(r?{version:r.version}:{})});if(origin.csrf!==state.csrf)return;unusedRecords=[saved,...unusedRecords.filter(x=>x.id!==saved.id)];unusedSession=state.csrf;if(origin.current())closeOverlay();if(state.view==='unused')renderUnusedManuscripts(false);toast('保存成功');}
- catch(error){showFormError(form,error.message);}finally{if(button.isConnected)button.disabled=false;}
+ const button=$('[type=submit]',form);if(button.disabled||fileTransferBusy||!validateForm(form))return;
+ const origin=saveContext(),data=Object.fromEntries(new FormData(form));let r=origin.drawer.record;button.disabled=true;
+ try{
+  const file=selectedManuscript(form);fileTransferBusy=true;
+  let saved=await request(r?'PUT':'POST',`/api/unused-manuscripts${r?'/'+encodeURIComponent(r.id):''}`,{...data,...(r?{version:r.version}:{})});
+  if(origin.csrf!==state.csrf)return;
+  origin.drawer.record=saved;
+  unusedRecords=[saved,...unusedRecords.filter(x=>x.id!==saved.id)];unusedSession=state.csrf;
+  if(file){
+   try{saved=await uploadManuscript(saved,file,form,'unused-manuscripts');}
+   catch(error){if(state.view==='unused')renderUnusedManuscripts(false);throw new Error('废稿信息已保存，稿件上传失败：'+error.message+'。可再次保存重试。');}
+   if(origin.csrf!==state.csrf)return;
+   origin.drawer.record=saved;unusedRecords=[saved,...unusedRecords.filter(x=>x.id!==saved.id)];
+  }
+  if(origin.current())closeOverlay();if(state.view==='unused')renderUnusedManuscripts(false);toast(file?'废稿与稿件保存成功':'保存成功');
+ }catch(error){showFormError(form,error.message);}finally{fileTransferBusy=false;if(button.isConnected)button.disabled=false;}
 });
 const customerTypeLabel = c => c.customerType==='他人介绍'?'他人推荐':c.customerType||'未分类';
 function customerTypeBadge(c) { const color={'同行':'blue','终端客户（自主开发）':'green','他人介绍':'violet'}[c.customerType]||'slate';return `<span class="badge ${color}">${esc(customerTypeLabel(c))}</span>`; }

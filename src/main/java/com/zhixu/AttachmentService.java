@@ -16,7 +16,15 @@ public final class AttachmentService {
     static final long ARCHIVE_LIMIT = 600L * 1024 * 1024;
     private final ApplicationStore store;
     final Path directory;
-    AttachmentService(ApplicationStore store) { this.store=store;directory=store.attachmentDirectory(); }
+    private final boolean unused;
+    AttachmentService(ApplicationStore store) { this(store,false); }
+    AttachmentService(ApplicationStore store,boolean unused) { this.store=store;this.unused=unused;directory=store.attachmentDirectory(); }
+    private Map<String,Object> owner(Map<String,Object> state,String id) { return unused?UnusedManuscriptService.find(state,id):PaperService.find(state,id); }
+    private Map<String,Object> publicOwner(Map<String,Object> paper,Map<String,Object> state) { return unused?paper:PaperService.publicPaper(paper,true,state); }
+    static List<Object> owners(Map<String,Object> state) {
+        List<Object> result=new ArrayList<>(Json.array(state.get("papers")));
+        result.addAll(UnusedManuscriptService.records(state));return result;
+    }
     static long maxBytes() {
         int mb=Integer.getInteger("app.fileMaxMb",50);
         if(mb<1||mb>200)throw new IllegalArgumentException("app.fileMaxMb must be between 1 and 200");
@@ -27,7 +35,7 @@ public final class AttachmentService {
     }
     static List<Map<String,Object>> all(Map<String,Object> state) {
         List<Map<String,Object>> result=new ArrayList<>();
-        for(Object p:Json.array(state.get("papers")))for(Object f:files(Json.object(p)))result.add(Json.object(f));
+        for(Object p:owners(state))for(Object f:files(Json.object(p)))result.add(Json.object(f));
         return result;
     }
     static Map<String,Object> find(Map<String,Object> paper,String id) {
@@ -91,14 +99,15 @@ public final class AttachmentService {
     }
     Map<String,Object> upload(String paperId,String name,String note,long version,String uploadId,InputStream input,String transactionId) throws Exception {
         boolean receipt=!transactionId.isEmpty();
+        if(unused&&receipt)throw new ApiException(400,"废稿不支持收支凭证");
         if(!receipt&&!name.toLowerCase(Locale.ROOT).matches(".*\\.(docx?|pdf)$"))throw new ApiException(400,"稿件仅支持 DOC、DOCX、PDF，收支凭证请从对应流水上传");
         filename(name);if(note.length()>1000)throw new ApiException(400,"修改说明最多 1000 个字符");
         String id=uploadId.isEmpty()?UUID.randomUUID().toString():uploadId;
         try{if(!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException();}catch(IllegalArgumentException e){throw new ApiException(400,"上传标识无效");}
         synchronized(store) {
-            Map<String,Object> before=store.read(),paper=PaperService.find(before,paperId);
+            Map<String,Object> before=store.read(),paper=owner(before,paperId);
             if(receipt)FinancialLedger.find(paper,transactionId);
-            for(Object f:files(paper))if(Main.string(Json.object(f),"id").equals(id)){if(!Main.string(Json.object(f),"transactionId").equals(transactionId))throw new ApiException(409,"上传标识已被其他记录使用");return PaperService.publicPaper(paper,true,before);}
+            for(Object f:files(paper))if(Main.string(Json.object(f),"id").equals(id)){if(!Main.string(Json.object(f),"transactionId").equals(transactionId))throw new ApiException(409,"上传标识已被其他记录使用");return publicOwner(paper,before);}
             if(Files.exists(blob(id))||all(before).stream().anyMatch(f->Main.string(f,"id").equals(id)))throw new ApiException(409,"上传标识已使用，请重新选择文件");
             PaperService.checkVersion(paper,Map.of("version",version));
             if(files(paper).stream().map(Json::object).filter(f->receipt(f)==receipt).count()>=(receipt?1000:200))throw new ApiException(400,receipt?"每篇论文最多保留 1000 个凭证":"每篇论文最多保留 200 个稿件版本");
@@ -113,19 +122,19 @@ public final class AttachmentService {
                 metadata.put("purpose",receipt?"receipt":"manuscript");metadata.put("transactionId",transactionId);metadata.put("uploadedBy",store.username());
                 encrypt(plain,target,key(true),id);
                 Map<String,Object> result=store.mutate(state->{
-                    Map<String,Object> current=PaperService.find(state,paperId);PaperService.checkVersion(current,Map.of("version",version));
+                    Map<String,Object> current=owner(state,paperId);PaperService.checkVersion(current,Map.of("version",version));
                     if(!current.containsKey("files"))current.put("files",new ArrayList<>());Json.array(current.get("files")).add(metadata);PaperService.touch(current);
                     Map<String,Object> event=new LinkedHashMap<>();event.put("at",PaperService.now());event.put("action",(receipt?"上传收支凭证 ":"上传稿件 V"+revision+"：")+name);
                     for(String field:List.of("status","journal","submissionSystem","submissionUrl","submittedAt"))event.put(field,current.getOrDefault(field,""));
-                    Json.array(current.get("history")).add(event);
+                    if(!unused)Json.array(current.get("history")).add(event);
                     if(receipt)FinancialLedger.audit(current,"receipt",FinancialLedger.find(current,transactionId),store.username(),note,id);
-                    return PaperService.publicPaper(current,true,state);
+                    return publicOwner(current,state);
                 });saved=true;return result;
             }finally{Files.deleteIfExists(plain);if(!saved)Files.deleteIfExists(target);}
         }
     }
     Path download(String paperId,String fileId) throws Exception {
-        Map<String,Object> metadata=find(PaperService.find(store.read(),paperId),fileId);
+        Map<String,Object> metadata=find(owner(store.read(),paperId),fileId);
         Path plain=Files.createTempFile(directory,"download-",".tmp");
         try {
             try(InputStream input=Files.newInputStream(blob(fileId))){decrypt(input,plain,key(false),fileId,200L*1024*1024);}
@@ -138,7 +147,7 @@ public final class AttachmentService {
     }
     static void validate(Map<String,Object> state) {
         Set<String> ids=new HashSet<>();long total=0;
-        for(Object item:Json.array(state.get("papers"))) {
+        for(Object item:owners(state)) {
             Map<String,Object> paper=Json.object(item);Set<Long> revisions=new HashSet<>();Set<String> local=new HashSet<>();
             if(paper.containsKey("files")&&!(paper.get("files") instanceof List<?>))throw new IllegalArgumentException();
             if(files(paper).stream().map(Json::object).filter(f->!receipt(f)).count()>200||files(paper).size()>1200)throw new IllegalArgumentException();
@@ -149,7 +158,8 @@ public final class AttachmentService {
                 if(receipt(file))FinancialLedger.find(paper,Main.string(file,"transactionId"));
                 Instant.parse(Main.string(file,"uploadedAt"));
             }
-            for(Object s:Json.array(paper.get("submissions"))) {String id=Main.string(Json.object(s),"manuscriptId");if(!id.isEmpty()&&(!local.contains(id)||receipt(find(paper,id))))throw new IllegalArgumentException();}
+            if(UnusedManuscriptService.records(state).contains(paper)&&files(paper).stream().map(Json::object).anyMatch(AttachmentService::receipt))throw new IllegalArgumentException();
+            for(Object s:Json.array(paper.getOrDefault("submissions",List.of()))) {String id=Main.string(Json.object(s),"manuscriptId");if(!id.isEmpty()&&(!local.contains(id)||receipt(find(paper,id))))throw new IllegalArgumentException();}
             for(Object audit:FinancialLedger.audits(paper)){String fileId=Main.string(Json.object(audit),"fileId");if(!fileId.isEmpty()&&!local.contains(fileId))throw new IllegalArgumentException();}
         }
         if(total>ACCOUNT_LIMIT)throw new IllegalArgumentException();

@@ -26,7 +26,7 @@ class RequestProtection implements HandlerInterceptor, WebMvcConfigurer {
         if (mutation) {
             String origin=request.getHeader("Origin"), type=request.getContentType();
             if (origin!=null && !origin.equals("http://"+host)) throw new ApiException(403,"请求来源无效");
-            boolean binary=method.equals("POST") && (path.matches("/api/papers/[0-9a-f\\-]{36}/files") || path.equals("/api/restore-archive"));
+            boolean binary=method.equals("POST") && (path.matches("/api/(papers|unused-manuscripts)/[0-9a-f\\-]{36}/files") || path.equals("/api/restore-archive"));
             if(type==null || !type.toLowerCase(Locale.ROOT).split(";",2)[0].trim().equals(binary?"application/octet-stream":"application/json")) throw new ApiException(415,"请求格式不正确");
         }
         if (Set.of("/api/session","/api/register/code","/api/register","/api/setup","/api/login","/api/password-reset/code","/api/password-reset").contains(path)) return true;

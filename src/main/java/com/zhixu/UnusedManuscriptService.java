@@ -11,7 +11,7 @@ final class UnusedManuscriptService {
         return Json.array(state.computeIfAbsent("unusedManuscripts", k->new ArrayList<>()));
     }
     List<Object> list() { return records(store.read()); }
-    private static Map<String,Object> find(Map<String,Object> state,String id) {
+    static Map<String,Object> find(Map<String,Object> state,String id) {
         return records(state).stream().map(Json::object).filter(r->id.equals(r.get("id"))).findFirst().orElseThrow(()->new ApiException(404,"废稿记录不存在"));
     }
     private static Map<String,Object> fields(Map<String,Object> input) {
@@ -38,7 +38,10 @@ final class UnusedManuscriptService {
         });
     }
     void delete(String id,Map<String,Object> input) throws Exception {
-        store.mutate(state->{Map<String,Object> r=find(state,id);PaperService.checkVersion(r,input);records(state).remove(r);return null;});
+        synchronized(store) {
+            List<Map<String,Object>> removed=store.mutate(state->{Map<String,Object> r=find(state,id);PaperService.checkVersion(r,input);List<Map<String,Object>> files=AttachmentService.files(r).stream().map(Json::object).toList();records(state).remove(r);return files;});
+            new AttachmentService(store).removeBlobs(removed);
+        }
     }
     static void validate(Map<String,Object> state) {
         Set<String> ids=new HashSet<>();if(records(state).size()>10000)throw new IllegalArgumentException();

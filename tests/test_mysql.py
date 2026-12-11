@@ -44,6 +44,7 @@ def free_port():
 @unittest.skipUnless(os.environ.get('RUN_MYSQL_TESTS') == '1', 'Set RUN_MYSQL_TESTS=1 for isolated MySQL tests')
 class MysqlTest(ApiTestCase):
     test_unused_inventory = test_unused_manuscripts.UnusedManuscriptsTest.test_inventory_crud_backup_restart_and_isolation
+    test_unused_files = test_unused_manuscripts.UnusedManuscriptsTest.test_manuscript_files_versions_backup_and_isolation
     test_writer_cascade_deletion = test_writers.WriterTest.test_deletion_clears_current_historical_papers_files_and_survives_restore
     test_writer_deletion_conflicts = test_writers.WriterTest.test_cascade_requires_confirmation_and_version_but_not_archived_status
     test_writer_cascade_isolation = test_writers.WriterTest.test_cascade_deletes_terminated_balances_and_preserves_other_accounts

@@ -23,6 +23,23 @@ function app(browserCrypto=require('node:crypto').webcrypto) {
  return {context,nodes,handlers,run:code=>vm.runInContext(code,context)};
 }
 
+test('unused manuscript editors expose upload and download using inventory endpoints',async()=>{
+ const {run,nodes}=app();await new Promise(resolve=>setImmediate(resolve));seedBusiness(run);
+ run(`openUnusedEditor({id:'inventory-1',title:'Article',writer:'Writer',version:2,files:[{id:'file-1',filename:'draft <one>.pdf',size:100,revision:1,uploadedAt:'2026-01-01T00:00:00Z',note:'first draft'}]})`);
+ const html=nodes.get('#overlay-root').innerHTML;
+ assert.match(html,/id="manuscript-file"/);
+ assert.match(html,/accept=".doc,.docx,.pdf"/);
+ assert.match(html,/废稿稿件/);
+ assert.match(html,/draft &lt;one&gt;.pdf/);
+ assert.match(html,/href="\/api\/unused-manuscripts\/inventory-1\/files\/file-1"/);
+ assert.doesNotMatch(html,/href="\/api\/papers\//);
+ run(`globalThis.inventoryUploads=[];binaryRequest=async(path,file,headers)=>{inventoryUploads.push({path,headers});return {id:'inventory-1',version:3}};globalThis.testInventoryFile={name:'draft.pdf',size:100}`);
+ await run(`uploadManuscript({id:'inventory-1',version:2},testInventoryFile,{querySelector:()=>null},'unused-manuscripts')`);
+ assert.equal(run('inventoryUploads[0].path'),'/api/unused-manuscripts/inventory-1/files');
+ assert.equal(run("inventoryUploads[0].headers['X-Paper-Version']"),'2');
+ assert.equal(run('fileTransferBusy'),false);
+});
+
 test('unused manuscripts filter, escape, export and keep inventory separate from paper finances',async()=>{
  const {run,nodes,handlers}=app();await new Promise(resolve=>setImmediate(resolve));seedBusiness(run);
  run(`state.authenticated=true;state.csrf='inventory-session';state.view='unused';state.tab='all';
