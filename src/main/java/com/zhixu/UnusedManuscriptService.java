@@ -12,7 +12,7 @@ final class UnusedManuscriptService {
     }
     List<Object> list() { return records(store.read()); }
     static Map<String,Object> find(Map<String,Object> state,String id) {
-        return records(state).stream().map(Json::object).filter(r->id.equals(r.get("id"))).findFirst().orElseThrow(()->new ApiException(404,"废稿记录不存在"));
+        return records(state).stream().map(Json::object).filter(r->id.equals(r.get("id"))).findFirst().orElseThrow(()->new ApiException(404,"黄稿记录不存在"));
     }
     private static Map<String,Object> fields(Map<String,Object> input) {
         Map<String,Object> r=new LinkedHashMap<>();
@@ -31,7 +31,7 @@ final class UnusedManuscriptService {
         return store.mutate(state->{
             Map<String,Object> r;
             if(id==null){
-                if(records(state).size()>=10000)throw new ApiException(400,"废稿数量达到上限");
+                if(records(state).size()>=10000)throw new ApiException(400,"黄稿数量达到上限");
                 r=new LinkedHashMap<>();r.put("id",UUID.randomUUID().toString());r.put("createdAt",PaperService.now());r.put("version",0L);records(state).add(r);
             }else{r=find(state,id);PaperService.checkVersion(r,input);}
             r.putAll(values);PaperService.touch(r);return r;

@@ -29,7 +29,7 @@ test('unused manuscript editors expose upload and download using inventory endpo
  const html=nodes.get('#overlay-root').innerHTML;
  assert.match(html,/id="manuscript-file"/);
  assert.match(html,/accept=".doc,.docx,.pdf"/);
- assert.match(html,/废稿稿件/);
+ assert.match(html,/黄稿稿件/);
  assert.match(html,/draft &lt;one&gt;.pdf/);
  assert.match(html,/href="\/api\/unused-manuscripts\/inventory-1\/files\/file-1"/);
  assert.doesNotMatch(html,/href="\/api\/papers\//);
@@ -44,7 +44,7 @@ test('unused manuscripts filter, escape, export and keep inventory separate from
  const {run,nodes,handlers}=app();await new Promise(resolve=>setImmediate(resolve));seedBusiness(run);
  run(`state.authenticated=true;state.csrf='inventory-session';state.view='unused';state.tab='all';
  unusedSession=state.csrf;unusedRecords=[{id:'unused-1',title:'待售文章 <script>bad</script>',writer:'老师甲',writtenAt:'2026-01-01',costCents:150050,journals:'期刊甲：拒稿',reason:'客户取消',notes:'研究方向',status:'待售',createdAt:'2026-01-01',version:1},{id:'unused-2',title:'已卖出的文章',writer:'老师乙',writtenAt:'2026-01-02',costCents:200000,journals:'',status:'已售出',createdAt:'2026-01-02',version:2}];renderShell();`);
- assert.match(nodes.get('#root').innerHTML,/废稿管理/);
+ assert.match(nodes.get('#root').innerHTML,/黄稿管理/);
  assert.match(nodes.get('#results').innerHTML,/待售文章 &lt;script&gt;bad&lt;\/script&gt;/);
  assert.match(nodes.get('#results').innerHTML,/期刊甲：拒稿/);
  await clickAction(handlers,{action:'tab',tab:'待售'});

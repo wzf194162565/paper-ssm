@@ -17,7 +17,7 @@ class UnusedManuscriptController {
     void upload(@PathVariable("id")String id,HttpServletRequest req,HttpServletResponse res)throws Exception {
         WebContext ex=new WebContext(req,res);ApplicationStore store=sessions.requireStore(ex);
         long version;
-        try{version=Long.parseLong(java.util.Objects.toString(ex.header("X-Paper-Version"),""));}catch(NumberFormatException e){throw new ApiException(400,"请提供废稿版本号");}
+        try{version=Long.parseLong(java.util.Objects.toString(ex.header("X-Paper-Version"),""));}catch(NumberFormatException e){throw new ApiException(400,"请提供黄稿版本号");}
         if(req.getContentLengthLong()>AttachmentService.maxBytes())throw new ApiException(413,"文件超过允许大小");
         ex.json(201,new AttachmentService(store,true).upload(id,ex.decodedHeader("X-File-Name"),ex.decodedHeader("X-File-Note"),version,java.util.Objects.toString(ex.header("X-Upload-Id"),""),ex.input()));
     }

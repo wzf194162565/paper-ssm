@@ -99,7 +99,7 @@ public final class AttachmentService {
     }
     Map<String,Object> upload(String paperId,String name,String note,long version,String uploadId,InputStream input,String transactionId) throws Exception {
         boolean receipt=!transactionId.isEmpty();
-        if(unused&&receipt)throw new ApiException(400,"废稿不支持收支凭证");
+        if(unused&&receipt)throw new ApiException(400,"黄稿不支持收支凭证");
         if(!receipt&&!name.toLowerCase(Locale.ROOT).matches(".*\\.(docx?|pdf)$"))throw new ApiException(400,"稿件仅支持 DOC、DOCX、PDF，收支凭证请从对应流水上传");
         filename(name);if(note.length()>1000)throw new ApiException(400,"修改说明最多 1000 个字符");
         String id=uploadId.isEmpty()?UUID.randomUUID().toString():uploadId;
