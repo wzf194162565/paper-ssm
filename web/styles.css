@@ -156,6 +156,10 @@ th{font-weight:var(--font-weight-semibold);line-height:1.65}
 .manuscript-shortcut{display:inline-flex;align-items:center;gap:5px}
 .manuscript-shortcut .icon{width:14px;height:14px}
 #file-form .form-section{margin-top:24px}
+#unused-form .drawer-body>.form-section{margin:28px 0 0;padding-top:24px;border-top:1px solid var(--line)}
+#unused-form .drawer-body>.form-section>.section-heading{margin:0 0 16px}
+#unused-form .uploaded-manuscripts{margin-bottom:22px}
+#unused-form .uploaded-manuscripts>.panel-hint{margin:0;line-height:1.7}
 .detail-tabs{overflow-x:auto;flex-shrink:0}
 .detail-tabs .tab{white-space:nowrap;flex-shrink:0}
 .follow-up-reason{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
